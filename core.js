@@ -1,0 +1,462 @@
+/**
+ * Motore condiviso della piattaforma "Buon Scervellamento!".
+ * Funziona sia nel browser (window.PiattaformaCore) sia in Node (module.exports),
+ * così i test automatici verificano la stessa logica usata in gioco.
+ */
+(function (root) {
+  "use strict";
+
+  var STORAGE_KEYS = {
+    playerName: "scervellamento_player_name",
+    pendingQueue: "scervellamento_pending_queue",
+    results: "scervellamento_results",
+    gameStatePrefix: "scervellamento_state_"
+  };
+
+  var FORMULE = {
+    tempo:
+      "Punteggio = max(0, 10.000 − secondi netti). Più sei veloce, più punti fai.",
+    tempo_e_risposte:
+      "Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50)."
+  };
+
+  function gameStateKey(gameId) {
+    return STORAGE_KEYS.gameStatePrefix + gameId;
+  }
+
+  function parseMs(isoOrMs) {
+    if (typeof isoOrMs === "number") return isoOrMs;
+    var t = new Date(isoOrMs).getTime();
+    return Number.isFinite(t) ? t : NaN;
+  }
+
+  /**
+   * Stato di un gioco rispetto a una data (default: adesso).
+   * Con options.preview === true i giochi ancora chiusi diventano "preview".
+   * @returns {"locked"|"open"|"closed"|"preview"}
+   */
+  function getGameStatus(game, nowMs, options) {
+    var now = nowMs == null ? Date.now() : nowMs;
+    var preview = !!(options && options.preview);
+    var opens = parseMs(game.opensAt);
+    var closes = parseMs(game.closesAt);
+    if (!Number.isFinite(opens) || !Number.isFinite(closes)) return "locked";
+    if (now < opens) return preview ? "preview" : "locked";
+    if (now > closes) return "closed";
+    return "open";
+  }
+
+  function statusLabel(status) {
+    return {
+      open: "Aperto",
+      locked: "In arrivo",
+      closed: "Chiuso",
+      preview: "Anteprima"
+    }[status] || status;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  /** Formatta un intervallo in mm:ss (o h:mm:ss se serve). */
+  function formatTempo(ms) {
+    var total = Math.max(0, Math.round(Number(ms) || 0));
+    var s = Math.floor(total / 1000);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    if (h > 0) return h + ":" + pad2(m) + ":" + pad2(sec);
+    return m + ":" + pad2(sec);
+  }
+
+  /** Countdown leggibile in italiano: "6g 12h 04m" / "03h 12m 05s" / "12m 05s". */
+  function formatCountdown(ms) {
+    var total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    var d = Math.floor(total / 86400);
+    var h = Math.floor((total % 86400) / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    if (d > 0) return d + "g " + pad2(h) + "h " + pad2(m) + "m";
+    if (h > 0) return pad2(h) + "h " + pad2(m) + "m " + pad2(s) + "s";
+    return pad2(m) + "m " + pad2(s) + "s";
+  }
+
+  function formatRome(isoOrMs) {
+    var d = new Date(typeof isoOrMs === "number" ? isoOrMs : parseMs(isoOrMs));
+    if (!Number.isFinite(d.getTime())) return "—";
+    try {
+      return new Intl.DateTimeFormat("it-IT", {
+        timeZone: "Europe/Rome",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(d);
+    } catch (e) {
+      return d.toISOString();
+    }
+  }
+
+  function computeScore(input) {
+    var mode = (input && input.scoringMode) || "tempo";
+    var elapsedMs = Math.max(0, Number(input && input.elapsedMs) || 0);
+    var secondi = Math.floor(elapsedMs / 1000);
+    var esatte = Math.max(0, Number(input && input.risposteEsatte) || 0);
+    var errori = Math.max(0, Number(input && input.errori) || 0);
+    var punteggio;
+    if (mode === "tempo_e_risposte") {
+      punteggio = esatte * 1000 + Math.max(0, 5000 - secondi) - errori * 50;
+    } else {
+      punteggio = Math.max(0, 10000 - secondi);
+    }
+    punteggio = Math.max(0, Math.round(punteggio));
+    return {
+      punteggio: punteggio,
+      scoringMode: mode,
+      formula: FORMULE[mode] || FORMULE.tempo,
+      secondiNetti: secondi,
+      risposteEsatte: esatte,
+      totaleDomande: Math.max(0, Number(input && input.totaleDomande) || 0),
+      errori: errori,
+      elapsedMs: elapsedMs
+    };
+  }
+
+  /**
+   * Cronometro del tempo netto di gioco (ms).
+   * pause() congela elapsedMs; resume()/start() riparte da quel valore.
+   * stop() chiude definitivamente la misurazione (fine partita).
+   */
+  function TimerEngine(initial) {
+    this.elapsedMs = Math.max(0, Number(initial && initial.elapsedMs) || 0);
+    this.running = false;
+    this.stopped = !!(initial && initial.stopped);
+    this._startedAt = null;
+  }
+
+  TimerEngine.prototype._commit = function () {
+    if (this.running && this._startedAt != null) {
+      this.elapsedMs += Date.now() - this._startedAt;
+      this._startedAt = Date.now();
+    }
+  };
+
+  TimerEngine.prototype.getElapsedMs = function () {
+    if (this.running && this._startedAt != null) {
+      return this.elapsedMs + (Date.now() - this._startedAt);
+    }
+    return this.elapsedMs;
+  };
+
+  TimerEngine.prototype.start = function () {
+    if (this.stopped || this.running) return this;
+    this.running = true;
+    this._startedAt = Date.now();
+    return this;
+  };
+
+  TimerEngine.prototype.pause = function () {
+    if (this.stopped) return this;
+    this._commit();
+    this.running = false;
+    this._startedAt = null;
+    return this;
+  };
+
+  TimerEngine.prototype.resume = function () {
+    return this.start();
+  };
+
+  TimerEngine.prototype.stop = function () {
+    this.pause();
+    this.stopped = true;
+    this.running = false;
+    return this;
+  };
+
+  TimerEngine.prototype.isRunning = function () {
+    return !!this.running && !this.stopped;
+  };
+
+  TimerEngine.prototype.isStopped = function () {
+    return !!this.stopped;
+  };
+
+  TimerEngine.prototype.toState = function () {
+    return {
+      elapsedMs: this.getElapsedMs(),
+      running: false,
+      stopped: !!this.stopped
+    };
+  };
+
+  TimerEngine.fromState = function (state) {
+    return new TimerEngine(state || {});
+  };
+
+  /* —— Persistenza (localStorage o store in memoria per i test) —— */
+
+  function safeParse(raw, fallback) {
+    if (raw == null || raw === "") return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function getItem(storage, key) {
+    if (!storage) return null;
+    try {
+      return storage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setItem(storage, key, value) {
+    if (!storage) return false;
+    try {
+      storage.setItem(key, value);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function removeItem(storage, key) {
+    if (!storage) return;
+    try {
+      storage.removeItem(key);
+    } catch (e) {}
+  }
+
+  function getPlayerName(storage) {
+    var n = getItem(storage, STORAGE_KEYS.playerName);
+    return n ? String(n).trim() : "";
+  }
+
+  function setPlayerName(storage, name) {
+    var n = String(name || "").trim();
+    if (n) setItem(storage, STORAGE_KEYS.playerName, n);
+    else removeItem(storage, STORAGE_KEYS.playerName);
+    return n;
+  }
+
+  function saveGameSession(storage, gameId, payload) {
+    var data = Object.assign({}, payload, { savedAt: Date.now() });
+    setItem(storage, gameStateKey(gameId), JSON.stringify(data));
+    return data;
+  }
+
+  function loadGameSession(storage, gameId) {
+    return safeParse(getItem(storage, gameStateKey(gameId)), null);
+  }
+
+  function clearGameSession(storage, gameId) {
+    removeItem(storage, gameStateKey(gameId));
+  }
+
+  function listResults(storage) {
+    var list = safeParse(getItem(storage, STORAGE_KEYS.results), []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function saveOfficialResult(storage, result) {
+    var list = listResults(storage);
+    var existing = list.findIndex(function (r) {
+      return r.gameId === result.gameId && r.playerName === result.playerName;
+    });
+    if (existing >= 0) {
+      return { result: list[existing], isOfficial: false, alreadySubmitted: true };
+    }
+    list.push(result);
+    setItem(storage, STORAGE_KEYS.results, JSON.stringify(list));
+    return { result: result, isOfficial: true, alreadySubmitted: false };
+  }
+
+  function listPending(storage) {
+    var list = safeParse(getItem(storage, STORAGE_KEYS.pendingQueue), []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function enqueuePending(storage, result) {
+    var list = listPending(storage);
+    var item = Object.assign({}, result, {
+      queueId: result.queueId || "q_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+      queuedAt: result.queuedAt || Date.now(),
+      statoInvio: "in_coda"
+    });
+    list.push(item);
+    setItem(storage, STORAGE_KEYS.pendingQueue, JSON.stringify(list));
+    return item;
+  }
+
+  function removePending(storage, queueId) {
+    var list = listPending(storage).filter(function (x) {
+      return x.queueId !== queueId;
+    });
+    setItem(storage, STORAGE_KEYS.pendingQueue, JSON.stringify(list));
+    return list;
+  }
+
+  function updatePendingStatus(storage, queueId, statoInvio, extra) {
+    var list = listPending(storage).map(function (x) {
+      if (x.queueId !== queueId) return x;
+      return Object.assign({}, x, extra || {}, { statoInvio: statoInvio });
+    });
+    setItem(storage, STORAGE_KEYS.pendingQueue, JSON.stringify(list));
+    return list;
+  }
+
+  /**
+   * Invia un risultato all'endpoint Google Apps Script.
+   * Se l'endpoint è vuoto, oppure siamo offline, oppure il POST fallisce,
+   * il risultato resta in coda locale (pendingQueue).
+   */
+  function submitResult(result, endpoint, options) {
+    var storage = options && options.storage;
+    var fetchFn = (options && options.fetchFn) || (typeof fetch === "function" ? fetch : null);
+    var online = options && Object.prototype.hasOwnProperty.call(options, "online")
+      ? !!options.online
+      : (typeof navigator === "undefined" ? true : navigator.onLine !== false);
+
+    var payload = Object.assign({}, result);
+    if (!payload.queueId) {
+      payload = enqueuePending(storage, payload);
+    }
+
+    if (!endpoint || !String(endpoint).trim()) {
+      updatePendingStatus(storage, payload.queueId, "locale", {
+        motivo: "Endpoint Google Sheets non ancora configurato"
+      });
+      return Promise.resolve({
+        ok: false,
+        queued: true,
+        reason: "no_endpoint",
+        item: payload
+      });
+    }
+
+    if (!online) {
+      updatePendingStatus(storage, payload.queueId, "in_coda", { motivo: "offline" });
+      return Promise.resolve({
+        ok: false,
+        queued: true,
+        reason: "offline",
+        item: payload
+      });
+    }
+
+    if (!fetchFn) {
+      updatePendingStatus(storage, payload.queueId, "in_coda", { motivo: "no_fetch" });
+      return Promise.resolve({ ok: false, queued: true, reason: "no_fetch", item: payload });
+    }
+
+    var body = JSON.stringify(payload);
+    return fetchFn(endpoint, {
+      method: "POST",
+      // text/plain evita il preflight CORS con Apps Script
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: body
+    }).then(function (res) {
+      var ok = !res || res.ok !== false;
+      // Anche le risposte "opaque" (no-cors) le consideriamo un tentativo riuscito
+      // solo se non c'è uno status esplicito di errore.
+      if (res && typeof res.status === "number" && res.type !== "opaque" && res.status >= 400) {
+        ok = false;
+      }
+      if (ok) {
+        removePending(storage, payload.queueId);
+        return { ok: true, queued: false, item: payload };
+      }
+      updatePendingStatus(storage, payload.queueId, "errore", {
+        motivo: "HTTP " + (res && res.status)
+      });
+      return { ok: false, queued: true, reason: "http_error", item: payload };
+    }).catch(function (err) {
+      updatePendingStatus(storage, payload.queueId, "in_coda", {
+        motivo: String(err && err.message ? err.message : err)
+      });
+      return { ok: false, queued: true, reason: "network", item: payload };
+    });
+  }
+
+  function flushPendingQueue(storage, endpoint, options) {
+    var items = listPending(storage);
+    if (!items.length) return Promise.resolve({ flushed: 0, remaining: 0, results: [] });
+    var chain = Promise.resolve();
+    var results = [];
+    items.forEach(function (item) {
+      chain = chain.then(function () {
+        return submitResult(item, endpoint, Object.assign({}, options, { storage: storage })).then(function (r) {
+          results.push(r);
+        });
+      });
+    });
+    return chain.then(function () {
+      return {
+        flushed: results.filter(function (r) { return r.ok; }).length,
+        remaining: listPending(storage).length,
+        results: results
+      };
+    });
+  }
+
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffle(array, rng) {
+    var a = array.slice();
+    var rand = rng || Math.random;
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rand() * (i + 1));
+      var tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
+    }
+    return a;
+  }
+
+  var API = {
+    STORAGE_KEYS: STORAGE_KEYS,
+    FORMULE: FORMULE,
+    getGameStatus: getGameStatus,
+    statusLabel: statusLabel,
+    formatTempo: formatTempo,
+    formatCountdown: formatCountdown,
+    formatRome: formatRome,
+    computeScore: computeScore,
+    TimerEngine: TimerEngine,
+    getPlayerName: getPlayerName,
+    setPlayerName: setPlayerName,
+    saveGameSession: saveGameSession,
+    loadGameSession: loadGameSession,
+    clearGameSession: clearGameSession,
+    listResults: listResults,
+    saveOfficialResult: saveOfficialResult,
+    listPending: listPending,
+    enqueuePending: enqueuePending,
+    removePending: removePending,
+    submitResult: submitResult,
+    flushPendingQueue: flushPendingQueue,
+    mulberry32: mulberry32,
+    shuffle: shuffle,
+    gameStateKey: gameStateKey
+  };
+
+  root.PiattaformaCore = API;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = API;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,582 @@
+/**
+ * Applicazione della piattaforma Buon Scervellamento!
+ * Collega calendario, nome giocatrice, TimerEngine, motori di gioco,
+ * pausa anti-sbirciata, coda offline e sincronizzazione verso Google Sheets.
+ */
+(function () {
+  "use strict";
+
+  var Core = window.PiattaformaCore;
+  var config = window.PiattaformaConfig || { games: [], sheetsEndpoint: "" };
+  var storage = window.localStorage;
+  var main = document.getElementById("main");
+
+  var state = {
+    preview: false,
+    view: "home",
+    game: null,
+    timer: null,
+    mounted: null,
+    tickId: null,
+    countdownId: null,
+    pausedByHide: false
+  };
+
+  function isPreview() {
+    try {
+      return new URLSearchParams(location.search).get("preview") === "1";
+    } catch (e) {
+      return /(?:\?|&)preview=1\b/.test(location.search);
+    }
+  }
+
+  function nowMs() {
+    return Date.now();
+  }
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function playerName() {
+    return Core.getPlayerName(storage);
+  }
+
+  function refreshChrome() {
+    var name = playerName();
+    var btn = $("btn-nome");
+    if (btn) {
+      btn.textContent = name ? "Ciao, " + name + " · Cambia nome" : "Ciao! Scegli il tuo nome";
+    }
+    var online = navigator.onLine !== false;
+    var pill = $("net-pill");
+    if (pill) {
+      pill.textContent = online ? "In linea" : "Offline";
+      pill.classList.toggle("is-online", online);
+      pill.classList.toggle("is-offline", !online);
+    }
+    var pending = Core.listPending(storage).length;
+    var q = $("queue-pill");
+    if (q) {
+      if (pending > 0) {
+        q.classList.remove("hidden");
+        q.textContent = pending === 1
+          ? "1 risultato in coda"
+          : pending + " risultati in coda";
+      } else {
+        q.classList.add("hidden");
+      }
+    }
+    var banner = $("preview-banner");
+    if (banner) banner.classList.toggle("hidden", !state.preview);
+  }
+
+  function showNameModal(required) {
+    var modal = $("modal-nome");
+    var input = $("input-nome");
+    modal.hidden = false;
+    input.value = playerName();
+    setTimeout(function () { input.focus(); }, 40);
+    if (!required && !$("btn-nome-annulla")) {
+      /* already has only submit; ok */
+    }
+  }
+
+  function hideNameModal() {
+    $("modal-nome").hidden = true;
+  }
+
+  function routeFromHash() {
+    var hash = (location.hash || "#/").replace(/^#/, "");
+    var m = hash.match(/^\/gioco\/([^/?#]+)/);
+    if (m) return { view: "game", id: decodeURIComponent(m[1]) };
+    return { view: "home" };
+  }
+
+  function goHome() {
+    location.hash = "#/";
+  }
+
+  function goGame(id) {
+    location.hash = "#/gioco/" + encodeURIComponent(id);
+  }
+
+  function findGame(id) {
+    return (config.games || []).find(function (g) { return g.id === id; }) || null;
+  }
+
+  function officialResult(gameId) {
+    var name = playerName();
+    return Core.listResults(storage).find(function (r) {
+      return r.gameId === gameId && r.playerName === name;
+    }) || null;
+  }
+
+  /* ——— HOME ——— */
+
+  function renderHome() {
+    teardownGame();
+    document.body.classList.remove("is-playing");
+    state.view = "home";
+    var games = config.games || [];
+    var html = '<h2 class="section-title">Il calendario dei giochi</h2><div class="grid-games">';
+    games.forEach(function (game) {
+      var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
+      var official = officialResult(game.id);
+      var session = Core.loadGameSession(storage, game.id);
+      var inProgress = session && session.engineState && !session.completed;
+      html += '<article class="game-card" data-id="' + escapeHtml(game.id) + '">';
+      html += '<div class="game-card-head">';
+      html += '<span class="badge badge-' + escapeHtml(game.type) + '">' +
+        (game.type === "bonus" ? "Bonus" : "Normale") + "</span>";
+      html += '<span class="badge badge-status badge-' + status + '">' + Core.statusLabel(status) + "</span>";
+      html += "</div>";
+      html += "<h2>" + escapeHtml(game.title) + "</h2>";
+      html += "<p>" + escapeHtml(game.subtitle || "") + "</p>";
+      html += '<p class="meta">Settimana ' + game.week +
+        " · Apre " + Core.formatRome(game.opensAt) +
+        " · Chiude " + Core.formatRome(game.closesAt) + "</p>";
+      html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
+      if (official) {
+        html += '<p class="meta">Hai già giocato: ' + official.punteggio +
+          " punti in " + Core.formatTempo(official.tempoMs) + "</p>";
+      } else if (inProgress) {
+        html += '<p class="meta">Partita in pausa · tempo netto ' +
+          Core.formatTempo((session.timer && session.timer.elapsedMs) || 0) + "</p>";
+      }
+      html += '<div class="game-card-actions">';
+      if (status === "open" || status === "preview") {
+        if (inProgress && !official) {
+          html += '<button type="button" class="btn btn-primary" data-open="' +
+            escapeHtml(game.id) + '">▶ Riprendi</button>';
+        } else if (official) {
+          html += '<button type="button" class="btn btn-primary" data-open="' +
+            escapeHtml(game.id) + '">Vedi il risultato</button>';
+          html += '<button type="button" class="btn btn-ghost" data-replay="' +
+            escapeHtml(game.id) + '">Rigioca per prova</button>';
+        } else {
+          html += '<button type="button" class="btn btn-primary" data-open="' +
+            escapeHtml(game.id) + '">Inizia a giocare</button>';
+        }
+      } else if (status === "locked") {
+        html += '<button type="button" class="btn" disabled>Ancora chiuso</button>';
+      } else {
+        html += '<button type="button" class="btn" disabled>Tempo scaduto</button>';
+        if (official) {
+          html += '<button type="button" class="btn btn-ghost" data-open="' +
+            escapeHtml(game.id) + '">Vedi il risultato</button>';
+        }
+      }
+      html += "</div></article>";
+    });
+    html += "</div>";
+    main.innerHTML = html;
+    main.onclick = function (ev) {
+      var open = ev.target.closest("[data-open]");
+      var replay = ev.target.closest("[data-replay]");
+      if (open) {
+        ev.preventDefault();
+        startOrResume(open.getAttribute("data-open"), false);
+      } else if (replay) {
+        ev.preventDefault();
+        startOrResume(replay.getAttribute("data-replay"), true);
+      }
+    };
+    updateCountdowns();
+    if (state.countdownId) clearInterval(state.countdownId);
+    state.countdownId = setInterval(updateCountdowns, 1000);
+  }
+
+  function updateCountdowns() {
+    document.querySelectorAll("[data-countdown]").forEach(function (el) {
+      var game = findGame(el.getAttribute("data-countdown"));
+      if (!game) return;
+      var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
+      var now = nowMs();
+      var opens = new Date(game.opensAt).getTime();
+      var closes = new Date(game.closesAt).getTime();
+      if (status === "locked") {
+        el.textContent = "Si sblocca tra " + Core.formatCountdown(opens - now);
+      } else if (status === "open" || status === "preview") {
+        el.textContent = "Chiude tra " + Core.formatCountdown(closes - now);
+      } else {
+        el.textContent = "Chiuso il " + Core.formatRome(game.closesAt);
+      }
+    });
+  }
+
+  /* ——— GAME FLOW ——— */
+
+  function ensureNameThen(cb) {
+    if (playerName()) { cb(); return; }
+    showNameModal(true);
+    $("form-nome").dataset.after = "continue";
+    window.__afterName = cb;
+  }
+
+  function startOrResume(gameId, forceReplay) {
+    ensureNameThen(function () {
+      var game = findGame(gameId);
+      if (!game) return;
+      var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
+      if (status === "locked" || status === "closed") {
+        if (!(status === "closed" && officialResult(gameId))) return;
+      }
+      if (forceReplay) {
+        Core.clearGameSession(storage, gameId);
+      }
+      goGame(gameId);
+    });
+  }
+
+  function teardownGame() {
+    if (state.mounted && state.mounted.destroy) state.mounted.destroy();
+    state.mounted = null;
+    if (state.timer && state.timer.isRunning()) state.timer.pause();
+    if (state.tickId) { clearInterval(state.tickId); state.tickId = null; }
+    if (state.countdownId) { clearInterval(state.countdownId); state.countdownId = null; }
+    state.game = null;
+  }
+
+  function persistSession(extra) {
+    if (!state.game || !state.timer) return;
+    var engineState = state.mounted && state.mounted.getState ? state.mounted.getState() : null;
+    Core.saveGameSession(storage, state.game.id, Object.assign({
+      gameId: state.game.id,
+      timer: state.timer.toState(),
+      engineState: engineState,
+      completed: !!(extra && extra.completed),
+      paused: !state.timer.isRunning()
+    }, extra || {}));
+  }
+
+  function renderGame(gameId) {
+    var game = findGame(gameId);
+    if (!game) { goHome(); return; }
+    var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
+    var official = officialResult(game.id);
+    var session = Core.loadGameSession(storage, game.id);
+
+    if (official && session && session.completed) {
+      teardownGame();
+      state.view = "game";
+      state.game = game;
+      document.body.classList.add("is-playing");
+      renderResult(game, official, { already: true });
+      return;
+    }
+
+    if (status === "locked") { goHome(); return; }
+    if (status === "closed" && official) {
+      renderResult(game, official, { already: true });
+      return;
+    }
+    if (status === "closed" && !(session && session.engineState && !session.completed)) {
+      goHome();
+      return;
+    }
+
+    var engine = (window.GameEngines || {})[game.engine];
+    if (!engine || typeof engine.mount !== "function") {
+      main.innerHTML = "<p>Motore non trovato per questo gioco.</p>";
+      return;
+    }
+
+    teardownGame();
+    state.view = "game";
+    state.game = game;
+    document.body.classList.add("is-playing");
+
+    var savedTimer = session && session.timer;
+    state.timer = Core.TimerEngine.fromState(savedTimer || { elapsedMs: 0 });
+
+    main.innerHTML =
+      '<div class="game-view">' +
+        '<div class="game-head">' +
+          '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+          "<h2>" + escapeHtml(game.title) + "</h2>" +
+          '<div class="timer-box">' +
+            '<span class="timer-readout" id="timer-readout">' + Core.formatTempo(state.timer.getElapsedMs()) + "</span>" +
+            '<button type="button" class="btn btn-danger" id="btn-pause">⏸ Metti in pausa</button>' +
+            '<button type="button" class="btn btn-primary hidden" id="btn-resume-inline">▶ Riprendi</button>' +
+          "</div>" +
+        "</div>" +
+        '<div class="board-wrap" id="board-wrap">' +
+          '<div class="board-live" id="board"></div>' +
+          '<div class="pause-overlay">' +
+            "<p>Tempo in pausa. Il tabellone è nascosto, così puoi staccare senza sbirciatine extra 😉</p>" +
+            '<button type="button" class="btn btn-primary" id="btn-resume-overlay">▶ Riprendi</button>' +
+          "</div>" +
+        "</div>" +
+        '<div id="sync-slot"></div>' +
+      "</div>";
+
+    $("btn-back").addEventListener("click", function () {
+      if (state.timer && !state.timer.isStopped()) {
+        state.timer.pause();
+        persistSession({ paused: true });
+      }
+      goHome();
+    });
+    $("btn-pause").addEventListener("click", function () { setPaused(true, "manual"); });
+    $("btn-resume-inline").addEventListener("click", function () { setPaused(false); });
+    $("btn-resume-overlay").addEventListener("click", function () { setPaused(false); });
+
+    var shouldPromptResume = !!(session && session.engineState && !session.completed);
+    state.mounted = engine.mount($("board"), {
+      game: game,
+      savedState: session,
+      getElapsedMs: function () { return state.timer.getElapsedMs(); },
+      onProgress: function () { persistSession(); },
+      onComplete: onGameComplete
+    });
+
+    startTicker();
+
+    if (shouldPromptResume) {
+      setPaused(true, "resume-prompt");
+      openResumeModal(game, session);
+    } else if (engine.ready === false) {
+      /* scaffold: no auto-start of a competitive timer, but keep it ready */
+      state.timer.start();
+      persistSession();
+    } else {
+      state.timer.start();
+      persistSession();
+      setPaused(false);
+    }
+  }
+
+  function startTicker() {
+    if (state.tickId) clearInterval(state.tickId);
+    state.tickId = setInterval(function () {
+      var el = $("timer-readout");
+      if (el && state.timer) el.textContent = Core.formatTempo(state.timer.getElapsedMs());
+    }, 250);
+  }
+
+  function setPaused(paused, reason) {
+    if (!state.timer || state.timer.isStopped()) return;
+    var wrap = $("board-wrap");
+    var pauseBtn = $("btn-pause");
+    var resumeBtn = $("btn-resume-inline");
+    if (paused) {
+      state.timer.pause();
+      if (wrap) wrap.classList.add("is-paused");
+      if (pauseBtn) pauseBtn.classList.add("hidden");
+      if (resumeBtn) resumeBtn.classList.remove("hidden");
+      persistSession({ paused: true, reason: reason || "manual" });
+    } else {
+      hideResumeModal();
+      state.timer.resume();
+      if (wrap) wrap.classList.remove("is-paused");
+      if (pauseBtn) pauseBtn.classList.remove("hidden");
+      if (resumeBtn) resumeBtn.classList.add("hidden");
+      persistSession({ paused: false });
+    }
+  }
+
+  function openResumeModal(game, session) {
+    var modal = $("modal-riprendi");
+    var text = $("resume-text");
+    var elapsed = (session && session.timer && session.timer.elapsedMs) || 0;
+    text.textContent = "Hai una partita in corso a «" + game.title +
+      "». Tempo netto finora: " + Core.formatTempo(elapsed) +
+      ". Il cronometro riparte solo quando sei pronta.";
+    modal.hidden = false;
+  }
+
+  function hideResumeModal() {
+    $("modal-riprendi").hidden = true;
+  }
+
+  function onGameComplete(score) {
+    if (!state.game || !state.timer) return;
+    state.timer.stop();
+    persistSession({ completed: true, score: score });
+    var wrap = $("board-wrap");
+    if (wrap) wrap.classList.remove("is-paused");
+
+    var result = {
+      timestamp: new Date().toISOString(),
+      playerName: playerName(),
+      gameId: state.game.id,
+      titoloGioco: state.game.title,
+      tipo: state.game.type,
+      risposteEsatte: score.risposteEsatte,
+      totaleDomande: score.totaleDomande,
+      errori: score.errori,
+      tempoMs: score.elapsedMs,
+      tempoFormattato: Core.formatTempo(score.elapsedMs),
+      punteggio: score.punteggio,
+      scoringMode: score.scoringMode,
+      formula: score.formula,
+      statoInvio: "in_coda"
+    };
+
+    var official = Core.saveOfficialResult(storage, result);
+    var toSend = official.isOfficial ? official.result : official.result;
+    var usedOfficial = official.isOfficial;
+
+    if (usedOfficial) {
+      Core.submitResult(result, config.sheetsEndpoint || "", {
+        storage: storage,
+        online: navigator.onLine !== false
+      }).then(function () {
+        refreshChrome();
+        renderResult(state.game, official.result, {
+          already: official.alreadySubmitted,
+          justSent: true
+        });
+      });
+    } else {
+      renderResult(state.game, official.result, { already: true, practice: true, lastPractice: result });
+    }
+    refreshChrome();
+  }
+
+  function renderResult(game, result, flags) {
+    flags = flags || {};
+    var pending = Core.listPending(storage).some(function (x) { return x.gameId === game.id && x.playerName === playerName(); });
+    var endpoint = (config.sheetsEndpoint || "").trim();
+    var statusHtml;
+    if (!endpoint) {
+      statusHtml = '<div class="sync-banner">Salvato in locale — verrà inviato alla classifica appena incollerai l\'URL di Google Sheets in config.js e toccherai «Sincronizza ora».</div>';
+    } else if (pending || navigator.onLine === false) {
+      statusHtml = '<div class="sync-banner">Salvato in locale — verrà inviato appena torna la connessione. <button type="button" class="btn btn-primary" id="btn-sync-result">Sincronizza ora</button></div>';
+    } else {
+      statusHtml = '<div class="sync-banner is-ok">Punteggio ufficiale salvato e pronto per la classifica privata.</div>';
+    }
+
+    var practiceNote = flags.practice
+      ? "<p>Questa era una prova: il punteggio ufficiale resta il primo inviato.</p>"
+      : (flags.already && !flags.justSent ? "<p>Hai già completato questo gioco: ecco il punteggio ufficiale.</p>" : "");
+
+    main.innerHTML =
+      '<div class="game-view">' +
+        '<div class="game-head">' +
+          '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+          "<h2>" + escapeHtml(game.title) + "</h2>" +
+        "</div>" +
+        '<div class="board-wrap result-card">' +
+          "<h3>Ecco il tuo risultato!</h3>" +
+          practiceNote +
+          '<div class="result-grid">' +
+            '<div><span class="k">Punteggio</span><span class="v">' + result.punteggio + "</span></div>" +
+            '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+            '<div><span class="k">Risposte esatte</span><span class="v">' +
+              result.risposteEsatte + " / " + result.totaleDomande + "</span></div>" +
+            '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+          "</div>" +
+          '<p class="formula">' + escapeHtml(result.formula || Core.FORMULE[game.scoringMode] || "") + "</p>" +
+          statusHtml +
+          '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
+            '<button type="button" class="btn btn-primary" id="btn-back-2">Torna alla home</button>' +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    $("btn-back").addEventListener("click", goHome);
+    $("btn-back-2").addEventListener("click", goHome);
+    var syncBtn = $("btn-sync-result");
+    if (syncBtn) syncBtn.addEventListener("click", function () { syncNow(); });
+  }
+
+  function syncNow() {
+    var endpoint = (config.sheetsEndpoint || "").trim();
+    Core.flushPendingQueue(storage, endpoint, {
+      storage: storage,
+      online: navigator.onLine !== false
+    }).then(function (res) {
+      refreshChrome();
+      var slot = $("sync-slot");
+      if (slot) {
+        if (!endpoint) {
+          slot.innerHTML = '<div class="sync-banner">Per inviare la classifica incolla l\'URL della Web App in config.js (c\'è la guida nel README).</div>';
+        } else if (res.remaining === 0) {
+          slot.innerHTML = '<div class="sync-banner is-ok">Tutto sincronizzato!</div>';
+        } else {
+          slot.innerHTML = '<div class="sync-banner">Ancora ' + res.remaining +
+            " risultat" + (res.remaining === 1 ? "o" : "i") +
+            " in coda. Riprova quando sei in linea.</div>";
+        }
+      }
+    });
+  }
+
+  /* ——— NAV / EVENTS ——— */
+
+  function applyRoute() {
+    state.preview = isPreview();
+    refreshChrome();
+    var route = routeFromHash();
+    if (route.view === "game") renderGame(route.id);
+    else renderHome();
+  }
+
+  $("form-nome").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var name = $("input-nome").value;
+    if (!Core.setPlayerName(storage, name)) return;
+    hideNameModal();
+    refreshChrome();
+    var cb = window.__afterName;
+    window.__afterName = null;
+    if (cb) cb();
+  });
+
+  $("btn-nome").addEventListener("click", function () { showNameModal(false); });
+  $("btn-sync").addEventListener("click", syncNow);
+
+  $("btn-riprendi").addEventListener("click", function () { setPaused(false); });
+  $("btn-ricomincia").addEventListener("click", function () {
+    if (!state.game) return;
+    hideResumeModal();
+    Core.clearGameSession(storage, state.game.id);
+    var id = state.game.id;
+    teardownGame();
+    renderGame(id);
+  });
+  $("btn-resume-home").addEventListener("click", function () {
+    hideResumeModal();
+    goHome();
+  });
+
+  window.addEventListener("hashchange", applyRoute);
+  window.addEventListener("online", function () {
+    refreshChrome();
+    syncNow();
+  });
+  window.addEventListener("offline", refreshChrome);
+
+  document.addEventListener("visibilitychange", function () {
+    if (!state.game || !state.timer || state.timer.isStopped()) return;
+    if (document.hidden) {
+      if (state.timer.isRunning()) {
+        state.pausedByHide = true;
+        setPaused(true, "visibility");
+      }
+    } else if (state.pausedByHide) {
+      state.pausedByHide = false;
+      /* Resta in pausa e mostra il pulsante Riprendi: non rubiamo secondi se stavi al telefono. */
+      openResumeModal(state.game, Core.loadGameSession(storage, state.game.id) || { timer: state.timer.toState() });
+    }
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+
+  state.preview = isPreview();
+  if (!playerName()) showNameModal(true);
+  applyRoute();
+})();
