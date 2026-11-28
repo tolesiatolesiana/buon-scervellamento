@@ -1,8 +1,16 @@
 /**
- * Service Worker — cache degli asset della piattaforma per l'uso offline.
+ * Service Worker — cache degli asset per l'uso offline.
  * I punteggi restano in coda locale e partono quando torna la rete.
+ *
+ * Aggiornamento: all'installazione prende il posto del vecchio SW (skipWaiting),
+ * reclama le schede aperte (clients.claim) e la pagina si ricarica una volta
+ * (controllerchange in app.js), così non restano file vecchi e nuovi mescolati.
+ *
+ * I file "vivi" (html, js, css) arrivano prima dalla rete (con cache: no-store,
+ * per bypassare la cache HTTP di 10 minuti di GitHub Pages). Immagini e font
+ * restano cache-first, per giocare anche offline.
  */
-const CACHE_NAME = "scervellamento-v4";
+const CACHE_NAME = "scervellamento-v5";
 const ASSETS = [
   "./",
   "index.html",
@@ -42,10 +50,31 @@ const ASSETS = [
   "assets/fonts/co3umX5slCNuHLi8bLeY9MK7whWMhyjypVO7abI26QOD_iE9KnrOiss4.woff2"
 ];
 
+function isShellRequest(url) {
+  var path = url.pathname || "";
+  if (path.charAt(path.length - 1) === "/") return true;
+  if (/\/index\.html$/i.test(path)) return true;
+  if (/\/(styles\.css|app\.js|config\.js|core\.js|sw\.js|manifest\.webmanifest)$/i.test(path)) return true;
+  if (/\/games\/[^/]+\.js$/i.test(path)) return true;
+  return false;
+}
+
+function putInCache(req, res) {
+  if (res && res.status === 200 && res.type === "basic") {
+    var copy = res.clone();
+    caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
+  }
+}
+
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(ASSETS);
+      /* Un file mancante non deve far fallire tutta l'installazione. */
+      return Promise.all(ASSETS.map(function (a) {
+        return fetch(a, { cache: "no-store" }).then(function (res) {
+          if (res && res.ok) return cache.put(a, res);
+        }).catch(function () {});
+      }));
     }).then(function () {
       return self.skipWaiting();
     })
@@ -70,22 +99,32 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET") return;
   var url = new URL(req.url);
-  // Non intercettare l'endpoint di Google Sheets
   if (url.origin !== self.location.origin) return;
+
+  if (req.mode === "navigate" || isShellRequest(url)) {
+    event.respondWith(
+      fetch(req, { cache: "no-store" }).then(function (res) {
+        putInCache(req, res);
+        return res;
+      }).catch(function () {
+        return caches.match(req).then(function (cached) {
+          if (cached) return cached;
+          return caches.match("./").then(function (root) {
+            return root || caches.match("index.html");
+          });
+        });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req).then(function (cached) {
       if (cached) return cached;
       return fetch(req).then(function (res) {
-        if (res && res.status === 200 && res.type === "basic") {
-          var copy = res.clone();
-          caches.open(CACHE_NAME).then(function (cache) {
-            cache.put(req, copy);
-          });
-        }
+        putInCache(req, res);
         return res;
       }).catch(function () {
-        if (req.mode === "navigate") return caches.match("index.html");
         return cached;
       });
     })

@@ -73,7 +73,7 @@ La mappatura dei motori alle date è **provvisoria** finché Francesca non asseg
 
 ## Impiccato · «Il giullare e la forca» (bonus del 3 dicembre)
 
-- 1 giro da **5 nomi** di cinema e musica d'Asia; si **supera il turno con almeno 3 nomi indovinati**.
+- 1 giro da **5 nomi** di cinema e musica d'Asia: si giocano **sempre tutti e 5**, anche se se ne indovinano solo 1 o 2 (o nessuno). Si **supera il turno con almeno 3 nomi indovinati**.
 - Classifica: prima le parole indovinate, a parità vince il **tempo netto** più breve.
 - **5 set da 5 nomi**, assegnati dal nickname (stesso nickname → stesso set, anche ricaricando).
   I nomi stanno in `config.js` (`IMPICCATO_SETS`): basta cambiare `word` e `clue`.

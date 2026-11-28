@@ -4,7 +4,9 @@
  * Regole:
  *  - 1 giro da 5 parole (nomi di cinema e musica d'Asia), scelte da UNO dei 5 set
  *    assegnato in base al nickname (stesso nickname → stesso set).
- *  - Si supera il turno con almeno `passThreshold` (3) parole indovinate su 5.
+ *  - Si giocano sempre tutte le 5 parole (niente fine anticipata, anche se con 3 perse
+ *    non si può più arrivare alla soglia). Si supera il turno con almeno
+ *    `passThreshold` (3) parole indovinate su 5.
  *  - Ogni parola ha 6 errori a disposizione. Sono errori: una lettera sbagliata
  *    e una risposta intera sbagliata. Al 6° errore la parola è persa.
  *    Ogni errore fa avanzare il giullare di un passo verso la forca.
@@ -248,6 +250,7 @@
   function advance(state) {
     if (!state.currentResolved) return state;
     var nextIndex = state.index + 1;
+    /* Il giro finisce solo dopo l'ultima parola, mai prima, anche se la soglia è già impossibile. */
     if (nextIndex >= state.words.length) {
       return Object.assign({}, state, { complete: true });
     }
@@ -331,7 +334,7 @@
         '<details class="hangman-rules"' + (freshStart ? " open" : "") + ">" +
           "<summary>Come si gioca</summary>" +
           "<ul>" +
-            "<li>Hai <strong>" + state.words.length + " nomi</strong> di cinema e musica d'Asia. Per superare il turno ne servono almeno <strong>" + state.passThreshold + "</strong>.</li>" +
+            "<li>Hai <strong>" + state.words.length + " nomi</strong> di cinema e musica d'Asia: si giocano <strong>tutti</strong>, anche se ne indovini solo 1 o 2 (o nessuno). Per superare il turno ne servono almeno <strong>" + state.passThreshold + "</strong>.</li>" +
             "<li>Tocca le lettere oppure <strong>scrivi il nome intero</strong> nel campo.</li>" +
             "<li>Ogni errore (lettera sbagliata <em>o</em> nome intero sbagliato) fa avanzare il giullare di un passo verso la forca: al <strong>" + state.livesMax + "° errore</strong> la parola è persa.</li>" +
             "<li>Dopo <strong>" + state.helpAfterWrongAnswers + " nomi interi sbagliati</strong> sulla stessa parola si attiva <strong>AIUTO</strong>: svela una lettera, poi si ricarica per " + Math.round(state.helpCooldownMs / 1000) + " secondi di tempo netto (in pausa si ferma).</li>" +

@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { createRequire } from "node:module";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -384,6 +384,26 @@ async function testLogic() {
     const sc = imp.scoreFromState(s, gImp, 90000);
     expect("giro con " + wins + "/5 → " + (wins >= 3 ? "SUPERATO" : "non superato"), imp.isComplete(s) && sc.paroleIndovinate === wins && sc.superato === (wins >= 3) && sc.risposteEsatte === wins && sc.totaleDomande === 5);
   });
+  /* Regola confermata: si giocano SEMPRE tutte e 5, anche se dopo 3 perse la soglia è impossibile. */
+  (function () {
+    let s = imp.createState(gImp.data, { setIndex: 0 });
+    for (let i = 0; i < 3; i++) {
+      for (let k = 0; k < 6; k++) s = imp.guessWord(s, "NOPE" + i + k).state;
+      expect("persa la parola " + (i + 1) + ": il giro NON finisce", s.currentResolved && !s.complete && s.index === i && s.lostWords === i + 1 && s.wonWords === 0);
+      s = imp.advance(s);
+      expect("dopo 3 perse si arriva comunque alla parola " + (s.index + 1), s.complete === false && s.index === i + 1);
+    }
+    expect("4a parola ancora giocabile (soglia già impossibile)", s.index === 3 && !s.complete && s.words.length - s.index + s.wonWords < s.passThreshold);
+    s = imp.guessWord(s, s.words[s.index].word).state;
+    expect("4a parola indovinata, giro ancora aperto", s.wonWords === 1 && !s.complete && s.index === 3);
+    s = imp.advance(s);
+    expect("arriva alla 5a parola", s.index === 4 && !s.complete);
+    for (let k = 0; k < 6; k++) s = imp.guessWord(s, "NOPE-LAST").state;
+    expect("5a parola persa, giro ancora da chiudere con avanza", s.currentResolved && !s.complete);
+    s = imp.advance(s);
+    const sc = imp.scoreFromState(s, gImp, 80000);
+    expect("dopo tutte e 5: completo, 1/5, superato=no, risultato inviabile", s.complete === true && sc.paroleIndovinate === 1 && sc.superato === false && sc.totaleDomande === 5 && sc.setAssegnato === 1);
+  })();
   const full = playThrough(2, 5);
   const fscore = imp.scoreFromState(Object.assign({}, full, { helpUsed: 2 }), gImp, 123456);
   expect("risultato: parole, superato, tempo netto, set, aiuti", fscore.paroleIndovinate === 5 && fscore.superato === true && fscore.elapsedMs === 123456 && fscore.setAssegnato === 3 && fscore.aiutiUsati === 2 && fscore.scoringMode === "parole_e_tempo");
@@ -524,7 +544,12 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v4", /CACHE_NAME = "scervellamento-v4"/.test(sw));
+  expect("cache del service worker = scervellamento-v5", /CACHE_NAME = "scervellamento-v5"/.test(sw));
+  expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
+  expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
+  expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
+  const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  expect("app.js ricarica al controllerchange", /controllerchange/.test(appSrc) && /updateViaCache:\s*"none"/.test(appSrc));
   const match = sw.match(/const ASSETS\s*=\s*(\[[\s\S]*?\]);/);
   expect("sw.js contiene ASSETS", !!match);
   if (!match) return;
@@ -601,6 +626,146 @@ function startServer() {
     });
     server.on("error", reject);
   });
+}
+
+
+async function testSwUpgrade(browser, url) {
+  console.log("\n== Aggiornamento Service Worker (v3 → v5) ==");
+  const execSync = (await import("node:child_process")).execSync;
+  function gitShow(file) {
+    return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
+  }
+  const oldFiles = {
+    "sw.js": gitShow("sw.js"),
+    "app.js": gitShow("app.js"),
+    "core.js": gitShow("core.js"),
+    "config.js": gitShow("config.js"),
+    "styles.css": gitShow("styles.css"),
+    "games/impiccato.js": gitShow("games/impiccato.js"),
+    "index.html": gitShow("index.html")
+  };
+  expect("snapshot v3 (caf3f6c) ha cache scervellamento-v3", /scervellamento-v3/.test(oldFiles["sw.js"]));
+  expect("snapshot v3 è cache-first (niente network-first)", !/isShellRequest/.test(oldFiles["sw.js"]) && /caches\.match/.test(oldFiles["sw.js"]));
+
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: "allow"
+  });
+  let serveOld = true;
+  await context.route("**/*", async function (route) {
+    if (!serveOld) return route.continue();
+    const u = new URL(route.request().url());
+    let rel = u.pathname;
+    if (rel.charAt(0) === "/") rel = rel.slice(1);
+    if (!rel || rel.charAt(rel.length - 1) === "/") rel = "index.html";
+    if (Object.prototype.hasOwnProperty.call(oldFiles, rel)) {
+      const type = rel.endsWith(".css") ? "text/css"
+        : rel.endsWith(".html") ? "text/html; charset=utf-8"
+        : "text/javascript; charset=utf-8";
+      return route.fulfill({ status: 200, contentType: type, body: oldFiles[rel], headers: { "Cache-Control": "no-store" } });
+    }
+    return route.continue();
+  });
+
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", function (err) { errors.push(err.message); });
+  await page.addInitScript(function () {
+    localStorage.setItem("scervellamento_player_name", "Francesca");
+  });
+  await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+  await page.waitForSelector("h1");
+  await page.evaluate(function () {
+    return navigator.serviceWorker.register("sw.js").then(function (reg) {
+      return navigator.serviceWorker.ready.then(function () { return !!reg; });
+    });
+  });
+  await page.waitForFunction(function () { return navigator.serviceWorker.controller; }, { timeout: 15000 });
+  const oldId = await page.evaluate(function () {
+    return caches.keys();
+  });
+  expect("utente v3: cache scervellamento-v3 attiva", oldId.indexOf("scervellamento-v3") !== -1, oldId.join(", "));
+  const oldCfg = await page.evaluate(function () {
+    const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-03-bonus"; });
+    return { engine: g && g.engine, hasSets: !!(g && g.data && g.data.sets) };
+  });
+  expect("utente v3 vede ancora il calendario vecchio (3 dic non è l'Impiccato nuovo)", oldCfg.hasSets === false, JSON.stringify(oldCfg));
+
+  /* «Deploy»: la rete serve i file nuovi.
+     Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
+     ma nel frattempo il browser scarica sw.js nuovo, v5 fa skipWaiting+claim e
+     sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
+     arriva già sul SW v5 network-first. */
+  serveOld = false;
+  await Promise.race([
+    page.evaluate(function () {
+      return navigator.serviceWorker.getRegistration().then(function (reg) {
+        return reg ? reg.update() : null;
+      });
+    }),
+    sleep(5000)
+  ]);
+  /* Polling esplicito: waitForFunction su una Promise può considerarla
+     già vera e ricaricare a metà installazione (il SW v3 cache-first
+     servirebbe ancora i file vecchi). */
+  var upgraded = false;
+  var deadline = Date.now() + 20000;
+  var lastKeys = [];
+  while (Date.now() < deadline) {
+    lastKeys = await page.evaluate(function () { return caches.keys(); });
+    if (lastKeys.indexOf("scervellamento-v5") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+      upgraded = true;
+      break;
+    }
+    await sleep(400);
+  }
+  if (!upgraded) {
+    throw new Error("v5 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+  }
+  await sleep(200);
+  await page.reload({ waitUntil: "networkidle", timeout: 20000 });
+  const newCfg = await page.evaluate(function () {
+    const cfg = window.PiattaformaConfig;
+    const g = cfg && cfg.games && cfg.games.find(function (x) { return x.id === "2026-12-03-bonus"; });
+    return {
+      engine: g && g.engine,
+      sets: g && g.data && g.data.sets ? g.data.sets.length : 0,
+      hasConfig: !!cfg
+    };
+  });
+  const cachesNow = await page.evaluate(function () { return caches.keys(); });
+  expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
+  expect("cache v5 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v5") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+
+  /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
+  const opened = await page.evaluate(function () {
+    const card = Array.from(document.querySelectorAll("article.game-card")).find(function (c) {
+      return /Impiccato/.test(c.textContent) && /gio 3 dic/.test(c.textContent);
+    });
+    const btn = card && card.querySelector("[data-open]");
+    if (btn) { btn.click(); return true; }
+    return false;
+  });
+  expect("dopo l'update: si apre l'Impiccato dall'anteprima", opened === true);
+  await page.waitForSelector("#hm-scene", { timeout: 8000 });
+  await sleep(400);
+  const ui = await page.evaluate(function () {
+    const s = document.getElementById("hm-scene");
+    const cs = getComputedStyle(s);
+    const nums = (cs.backgroundColor || "").match(/[\d.]+/g) || [];
+    const lum = (Number(nums[0] || 0) * 299 + Number(nums[1] || 0) * 587 + Number(nums[2] || 0) * 114) / 1000;
+    const j = document.querySelector(".scene-jester");
+    const mainEmpty = !document.getElementById("main") || document.getElementById("main").innerText.trim().length < 20;
+    return {
+      lum: lum,
+      jester: !!(j && j.naturalWidth > 0),
+      hasInput: !!document.querySelector("#hm-input"),
+      mainEmpty: mainEmpty
+    };
+  });
+  expect("dopo l'update: niente schermata nera, scena chiara e giullare visibile", ui.lum >= 180 && ui.jester && ui.hasInput && !ui.mainEmpty, JSON.stringify(ui));
+  expect("dopo l'update: zero errori JS", errors.length === 0, errors.join(" | ") || "pulito");
+  await context.close();
 }
 
 async function testChrome() {
@@ -708,9 +873,24 @@ async function testChrome() {
       await page.close();
     }
 
-    async function runImpiccato(name, width, height, shotMain, shotOops) {
+    function analyzeScenePng(buf) {
+      const tmp = path.join(ANTEPRIME, "_scene_check.png");
+      fs.writeFileSync(tmp, buf);
+      try {
+        const out = spawnSync("python3", [path.join(ROOT, "tests", "analyze_scene.py"), tmp], { encoding: "utf8" });
+        if (out.status !== 0) return null;
+        return JSON.parse(out.stdout);
+      } finally {
+        try { fs.unlinkSync(tmp); } catch (e) {}
+      }
+    }
+
+
+    async function runImpiccato(name, width, height, shotMain, shotOops, opts) {
       const errors = [];
-      const ctxB = await browser.newContext({ viewport: { width: width, height: height }, deviceScaleFactor: 1 });
+      const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: 1 };
+      if (opts && opts.userAgent) ctxOpts.userAgent = opts.userAgent;
+      const ctxB = await browser.newContext(ctxOpts);
       const page = await ctxB.newPage();
       page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
       page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
@@ -740,6 +920,24 @@ async function testChrome() {
       });
       expect(name + ": scena con forca e giullare caricati", info.imgs.length === 2 && info.imgs.every(function (i) { return i.w > 0; }), JSON.stringify(info.imgs));
       expect(name + ": giullare al passo 0", info.step === "0");
+      const sceneStyle = await page.evaluate(function () {
+        const s = document.getElementById("hm-scene");
+        const cs = getComputedStyle(s);
+        const bg = cs.backgroundColor || "";
+        const nums = bg.match(/[\d.]+/g) || [];
+        const r = Number(nums[0] || 0), g = Number(nums[1] || 0), b = Number(nums[2] || 0);
+        const lum = (r * 299 + g * 587 + b * 114) / 1000;
+        const j = document.querySelector(".scene-jester");
+        return { bg: bg, lum: lum, filter: j ? getComputedStyle(j).filter : "", mainText: (document.getElementById("main") || {}).innerText || "" };
+      });
+      expect(name + ": scena con sfondo chiaro (non schermata nera)", sceneStyle.lum >= 180 && sceneStyle.mainText.length > 40, JSON.stringify({ lum: sceneStyle.lum, bg: sceneStyle.bg }));
+      const scenePng = await page.locator("#hm-scene").screenshot();
+      const vis = await analyzeScenePng(scenePng);
+      if (vis) {
+        expect(name + ": giullare visibile con contorno bianco", vis.dark > 0.02 && vis.light > 0.3 && vis.outline > 40, JSON.stringify(vis));
+      } else {
+        expect(name + ": filtro CSS di riserva sul giullare", /drop-shadow/.test(sceneStyle.filter), sceneStyle.filter);
+      }
       const hasUi = await page.evaluate(function () {
         return !!document.querySelector("#hm-input") && /Scrivi la risposta/i.test(document.body.textContent) && !!document.querySelector(".hangman-keys") && !!document.querySelector("#hm-help") && /Come si gioca/.test(document.body.textContent);
       });
@@ -876,6 +1074,21 @@ async function testChrome() {
     );
     await runImpiccato("Impiccato mobile 390×844", 390, 844, path.join(ANTEPRIME, "impiccato_mobile.png"), path.join(ANTEPRIME, "impiccato_scena_mobile.png"));
     await runImpiccato("Impiccato desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "impiccato_desktop.png"), path.join(ANTEPRIME, "impiccato_scena_desktop.png"));
+    await runImpiccato(
+      "Impiccato Android 360×740",
+      360, 740,
+      path.join(ANTEPRIME, "impiccato_android_360.png"),
+      path.join(ANTEPRIME, "impiccato_scena_android.png"),
+      { userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" }
+    );
+    await runImpiccato(
+      "Impiccato iPhone 390×844",
+      390, 844,
+      path.join(ANTEPRIME, "impiccato_iphone.png"),
+      path.join(ANTEPRIME, "impiccato_scena_iphone.png"),
+      { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" }
+    );
+    await testSwUpgrade(browser, url);
   } finally {
     if (browser) await browser.close();
     await new Promise(function (r) { server.close(function () { r(); }); });

@@ -13,7 +13,8 @@ Scrive:
   quindi anche i "buchi" tra braccia e gambe diventano trasparenti, con bordi morbidi senza alone.
 - Forca: ogni pixel chiaro e poco saturo (sfondo, anche nei buchi tra le travi) diventa trasparente, i colori della forca restano,
   con una piccola sfumatura sul contorno.
-Entrambe vengono ritagliate sul contenuto e ridimensionate (altezza max 640 px).
+Entrambe vengono ritagliate sul contenuto, ridimensionate (altezza max 640 px)
+e ricevono un contorno bianco spesso, visibile anche su sfondo scuro.
 """
 import sys
 from pathlib import Path
@@ -76,6 +77,40 @@ def keep_main_blobs(alpha: np.ndarray, min_ratio: float = 0.02) -> np.ndarray:
     return (alpha * (np.array(keep) > 0)).astype("uint8")
 
 
+
+def add_white_outline(img: Image.Image, radius: int) -> Image.Image:
+    """Contorno bianco netto intorno alla sagoma (e ai buchi interni), con un filo di sfumatura esterna."""
+    pad = radius + 3
+    canvas = Image.new("RGBA", (img.width + 2 * pad, img.height + 2 * pad), (0, 0, 0, 0))
+    canvas.paste(img, (pad, pad), img)
+    alpha = np.array(canvas.split()[-1])
+    mask = alpha > 32
+    try:
+        from scipy.ndimage import binary_dilation
+        yy, xx = np.ogrid[-radius:radius + 1, -radius:radius + 1]
+        kern = xx * xx + yy * yy <= radius * radius
+        dil = binary_dilation(mask, structure=kern)
+    except Exception:
+        a = Image.fromarray((mask.astype("uint8") * 255))
+        k = 9
+        steps = max(1, int(round(radius / 4)))
+        for _ in range(steps):
+            a = a.filter(ImageFilter.MaxFilter(k))
+        dil = np.array(a) > 0
+    # bordo morbido di 1-2 px fuori dal bianco pieno
+    try:
+        from scipy.ndimage import binary_dilation as _bd
+        yy, xx = np.ogrid[-2:3, -2:3]
+        fringe = _bd(dil, structure=(xx * xx + yy * yy <= 4))
+    except Exception:
+        fringe = np.array(Image.fromarray(dil.astype("uint8") * 255).filter(ImageFilter.MaxFilter(5))) > 0
+    out = np.zeros((canvas.height, canvas.width, 4), dtype="uint8")
+    out[fringe] = (255, 255, 255, 140)
+    out[dil] = (255, 255, 255, 255)
+    base = Image.fromarray(out, "RGBA")
+    return Image.alpha_composite(base, canvas)
+
+
 def giullare(src: Path) -> Image.Image:
     rgb = Image.open(src).convert("RGB")
     lum = np.array(rgb.convert("L")).astype("float32")
@@ -112,10 +147,10 @@ def main():
         raise SystemExit(__doc__)
     f_src, g_src = Path(sys.argv[1]), Path(sys.argv[2])
     OUT_FORCA.parent.mkdir(exist_ok=True)
-    f = forca(f_src)
-    g = giullare(g_src)
-    f.save(OUT_FORCA, "WEBP", quality=88, method=6)
-    g.save(OUT_GIULLARE, "WEBP", quality=88, method=6)
+    f = add_white_outline(forca(f_src), 10)
+    g = add_white_outline(giullare(g_src), 18)
+    f.save(OUT_FORCA, "WEBP", quality=90, method=6)
+    g.save(OUT_GIULLARE, "WEBP", quality=90, method=6)
     print("forca    ", f.size, OUT_FORCA.stat().st_size, "byte")
     print("giullare ", g.size, OUT_GIULLARE.stat().st_size, "byte")
 
