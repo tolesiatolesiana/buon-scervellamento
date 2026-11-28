@@ -9,13 +9,13 @@
  *
  * Mappatura GIOCHI PROVVISORIA (Francesca non ha ancora detto quale gioco
  * va in ogni data: si cambia solo engine, title, subtitle e data):
- *   3 dic   BONUS    19:00–21:00              → rubik
+ *   3 dic   BONUS    19:00–21:00              → impiccato  (CONFERMATO da Francesca)
  *   5–6 dic NORMALE  09:00 → 23:00            → cruciverba
- *   9 dic   BONUS    19:00–21:00              → impiccato
+ *   9 dic   BONUS    19:00–21:00              → rubik
  *  11–13 dic NORMALE  09:00 → 23:00            → crittogramma
  *  16 dic   BONUS    19:00–21:00              → musica
  *  18–20 dic NORMALE  09:00 → 23:00            → puzzle
- *  22 dic   BONUS    19:00–21:00              → impiccato
+ *  22 dic   BONUS    19:00–21:00              → impiccato (stessi 5 set del 3 dic, da sostituire)
  *  24–27 dic NORMALE  09:00 → 23:00            → memory
  *  29 dic   BONUS    19:00–21:00              → musica
  *  31 dic   NORMALE  09:00–23:00              → cruciverba
@@ -26,6 +26,83 @@
  *
  * Anteprima per i colleghi prima del 3 dicembre: aggiungi ?preview=1 all'URL.
  */
+
+/**
+ * ─── IMPICCATO · 5 SET DA 5 NOMI (PROVVISORI: Francesca li sostituirà) ───────
+ * Come si cambiano: modifica solo le scritte `word` e `clue` qui sotto.
+ *  - `word`: MAIUSCOLO, alfabeto latino A–Z (niente accenti). Spazi e trattini
+ *    sono ammessi e compaiono già scoperti in gioco. Evita apostrofi e numeri.
+ *  - `clue`: indizio breve (categoria).
+ * Ogni giocatrice riceve UN set in base al nickname (stesso nickname → stesso set,
+ * anche ricaricando). Per forzare un set a una giocatrice usa `setOverrides`
+ * (numeri da 1 a 5), es.: setOverrides: { "Luna": 3 }
+ */
+var IMPICCATO_SETS = [
+  {
+    id: "set-1",
+    label: "Set 1",
+    words: [
+      { word: "BONG JOON-HO", clue: "Regista coreano, firma di Parasite" },
+      { word: "BRUCE LEE", clue: "Leggenda del kung fu al cinema, nato a San Francisco e cresciuto a Hong Kong" },
+      { word: "SQUID GAME", clue: "Serie coreana dei giochi mortali per bambini" },
+      { word: "BLACKPINK", clue: "Girl group K-pop di Jennie, Lisa, Rosé e Jisoo" },
+      { word: "ONE OK ROCK", clue: "Band rock giapponese con Taka alla voce" }
+    ]
+  },
+  {
+    id: "set-2",
+    label: "Set 2",
+    words: [
+      { word: "PARK CHAN-WOOK", clue: "Regista coreano di Decision to Leave e della trilogia della vendetta" },
+      { word: "JACKIE CHAN", clue: "Attore di Hong Kong, re delle acrobazie comiche" },
+      { word: "YOUR NAME", clue: "Film d'animazione giapponese dello scambio di corpi" },
+      { word: "STRAY KIDS", clue: "Gruppo K-pop di otto ragazzi: «Bambini randagi»" },
+      { word: "OLDBOY", clue: "Cult coreano del 2003, famoso per la scena del corridoio" }
+    ]
+  },
+  {
+    id: "set-3",
+    label: "Set 3",
+    words: [
+      { word: "HAYAO MIYAZAKI", clue: "Regista giapponese, fondatore dello Studio Ghibli" },
+      { word: "SONG KANG-HO", clue: "Attore coreano, volto-feticcio di molti film di Bong Joon-ho" },
+      { word: "TRAIN TO BUSAN", clue: "Film coreano di zombie su un treno ad alta velocità" },
+      { word: "NEWJEANS", clue: "Girl group K-pop di Hanni, Minji, Danielle, Haerin e Hyein" },
+      { word: "JAY CHOU", clue: "Cantante taiwanese, re del C-pop e attore di Kung Fu Dunk" }
+    ]
+  },
+  {
+    id: "set-4",
+    label: "Set 4",
+    words: [
+      { word: "WONG KAR-WAI", clue: "Regista di Hong Kong di In the Mood for Love" },
+      { word: "GONG YOO", clue: "Attore coreano del K-drama Goblin e di un celebre film di zombie sul treno" },
+      { word: "SPIRITED AWAY", clue: "Film Ghibli: la piccola Chihiro nel mondo degli spiriti (titolo inglese)" },
+      { word: "RED VELVET", clue: "Girl group K-pop di Irene, Seulgi, Wendy, Joy e Yeri" },
+      { word: "YOASOBI", clue: "Duo J-pop di «Idol» e «Yoru ni kakeru»" }
+    ]
+  },
+  {
+    id: "set-5",
+    label: "Set 5",
+    words: [
+      { word: "AKIRA KUROSAWA", clue: "Maestro giapponese de I sette samurai e Rashomon" },
+      { word: "LEE JUNG-JAE", clue: "Attore coreano, il giocatore 456 della serie dei giochi mortali" },
+      { word: "PARASITE", clue: "Primo film non in inglese a vincere l'Oscar come miglior film" },
+      { word: "SEVENTEEN", clue: "Gruppo K-pop da 13 membri con un nome «numerico»" },
+      { word: "ZHANG ZIYI", clue: "Attrice cinese de La tigre e il dragone e La foresta dei pugnali volanti" }
+    ]
+  }
+];
+
+/** Parametri del gioco Impiccato (uguali per tutti i set). */
+var IMPICCATO_REGOLE = {
+  lives: 6,                 // errori consentiti per parola: alla sesta la parola è persa
+  passThreshold: 3,         // parole indovinate per superare il turno
+  helpAfterWrongAnswers: 2, // risposte intere sbagliate che attivano il pulsante AIUTO
+  helpCooldownSec: 60       // secondi di ricarica dell'aiuto (tempo netto: in pausa si ferma)
+};
+
 window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
@@ -37,13 +114,16 @@ window.PiattaformaConfig = {
       id: "2026-12-03-bonus",
       type: "bonus",
       pace: "veloce",
-      engine: "rubik",
-      title: "Rubik · Cubo lampo",
-      subtitle: "In arrivo: un cubo veloce su colori, film e pop d'Asia",
+      engine: "impiccato",
+      title: "Impiccato · Il giullare e la forca",
+      subtitle: "5 nomi di cinema e musica d'Asia: indovinane almeno 3, il più in fretta possibile",
       opensAt: "2026-12-03T19:00:00+01:00",
       closesAt: "2026-12-03T21:00:00+01:00",
-      scoringMode: "tempo",
-      data: {}
+      scoringMode: "parole_e_tempo",
+      data: Object.assign({}, IMPICCATO_REGOLE, {
+        sets: IMPICCATO_SETS,
+        setOverrides: {}
+      })
     },
     {
       id: "2026-12-05-normale",
@@ -61,29 +141,13 @@ window.PiattaformaConfig = {
       id: "2026-12-09-bonus",
       type: "bonus",
       pace: "veloce",
-      engine: "impiccato",
-      title: "Impiccato · Parole d'Asia",
-      subtitle: "Indovina 3 parole di cinema e musica, con indizio",
+      engine: "rubik",
+      title: "Rubik · Cubo lampo",
+      subtitle: "In arrivo: un cubo veloce su colori, film e pop d'Asia",
       opensAt: "2026-12-09T19:00:00+01:00",
       closesAt: "2026-12-09T21:00:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      data: {
-        lives: 6,
-        words: [
-          {
-            word: "PARASITE",
-            clue: "Film coreano premio Oscar come miglior film"
-          },
-          {
-            word: "TOTORO",
-            clue: "Il grande spirito peloso dei film Ghibli"
-          },
-          {
-            word: "BLACKPINK",
-            clue: "Celebre girl group K-pop dal fiocco nero"
-          }
-        ]
-      }
+      scoringMode: "tempo",
+      data: {}
     },
     {
       id: "2026-12-11-normale",
@@ -126,28 +190,15 @@ window.PiattaformaConfig = {
       type: "bonus",
       pace: "veloce",
       engine: "impiccato",
-      title: "Impiccato · Lampo di parole",
-      subtitle: "Tre parole veloci di cinema e musica, con indizio",
+      title: "Impiccato · Il giullare e la forca (bis)",
+      subtitle: "Provvisorio: stessi set del 3 dicembre, da sostituire con nomi nuovi",
       opensAt: "2026-12-22T19:00:00+01:00",
       closesAt: "2026-12-22T21:00:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      data: {
-        lives: 6,
-        words: [
-          {
-            word: "PARASITE",
-            clue: "Film coreano premio Oscar come miglior film"
-          },
-          {
-            word: "TOTORO",
-            clue: "Il grande spirito peloso dei film Ghibli"
-          },
-          {
-            word: "BLACKPINK",
-            clue: "Celebre girl group K-pop dal fiocco nero"
-          }
-        ]
-      }
+      scoringMode: "parole_e_tempo",
+      data: Object.assign({}, IMPICCATO_REGOLE, {
+        sets: IMPICCATO_SETS,
+        setOverrides: {}
+      })
     },
     {
       id: "2026-12-24-normale",

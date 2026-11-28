@@ -1,6 +1,10 @@
 /**
  * Buon Scervellamento! — Google Apps Script
  * ---------------------------------------------------------------------------
+ * Schede: Risultati (tutti gli invii), Classifica (per giocatrice: parole indovinate desc, poi tempo asc)
+ * e ClassificaGiochi (per puntata). Se avevi già creato il foglio con una versione precedente,
+ * cancella le schede Risultati/Classifica e rilancia setupFoglio (le intestazioni sono cambiate).
+ *
  * Come si installa (2 minuti):
  *  1. Crea un nuovo Foglio Google (es. "Classifica Scervellamento") e tienilo PRIVATO.
  *  2. Estensioni → Apps Script, cancella il codice di default e incolla QUESTO file.
@@ -29,23 +33,49 @@ var INTESTAZIONE_RISULTATI = [
   "TempoMs",
   "TempoFormattato",
   "Punteggio",
-  "StatoInvio"
+  "StatoInvio",
+  "ParoleIndovinate",
+  "Superato",
+  "SetAssegnato",
+  "AiutiUsati",
+  "Errori"
 ];
 
+// Classifica per giocatrice: prima le parole indovinate (desc), poi il tempo netto totale (asc).
 var INTESTAZIONE_CLASSIFICA = [
+  "Posizione",
   "Giocatrice",
-  "PuntiTotali",
+  "ParoleIndovinate",
+  "TurniSuperati",
   "GiochiCompletati",
   "TempoTotaleFormattato",
+  "AiutiUsati",
+  "PuntiTotali",
   "UltimoInvio"
+];
+
+// Classifica di ogni singola puntata: parole indovinate (desc), poi tempo netto (asc).
+var FOGLIO_CLASSIFICA_GIOCHI = "ClassificaGiochi";
+var INTESTAZIONE_CLASSIFICA_GIOCHI = [
+  "GiocoID",
+  "Posizione",
+  "Giocatrice",
+  "ParoleIndovinate",
+  "Superato",
+  "TempoFormattato",
+  "SetAssegnato",
+  "AiutiUsati",
+  "Timestamp"
 ];
 
 function setupFoglio() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var risultati = _getOrCreateSheet_(ss, FOGLIO_RISULTATI, INTESTAZIONE_RISULTATI);
   var classifica = _getOrCreateSheet_(ss, FOGLIO_CLASSIFICA, INTESTAZIONE_CLASSIFICA);
+  var classificaGiochi = _getOrCreateSheet_(ss, FOGLIO_CLASSIFICA_GIOCHI, INTESTAZIONE_CLASSIFICA_GIOCHI);
   risultati.setFrozenRows(1);
   classifica.setFrozenRows(1);
+  classificaGiochi.setFrozenRows(1);
   risultati.getRange(1, 1, 1, INTESTAZIONE_RISULTATI.length)
     .setFontWeight("bold")
     .setBackground("#1a1233")
@@ -54,8 +84,13 @@ function setupFoglio() {
     .setFontWeight("bold")
     .setBackground("#1a1233")
     .setFontColor("#2ec9c0");
+  classificaGiochi.getRange(1, 1, 1, INTESTAZIONE_CLASSIFICA_GIOCHI.length)
+    .setFontWeight("bold")
+    .setBackground("#1a1233")
+    .setFontColor("#2ec9c0");
   risultati.autoResizeColumns(1, INTESTAZIONE_RISULTATI.length);
   classifica.autoResizeColumns(1, INTESTAZIONE_CLASSIFICA.length);
+  classificaGiochi.autoResizeColumns(1, INTESTAZIONE_CLASSIFICA_GIOCHI.length);
 }
 
 function _getOrCreateSheet_(ss, name, header) {
@@ -123,7 +158,12 @@ function doPost(e) {
     Number(data.tempoMs || data.TempoMs || 0),
     data.tempoFormattato || data.TempoFormattato || "",
     Number(data.punteggio || data.Punteggio || 0),
-    data.statoInvio || "ricevuto"
+    data.statoInvio || "ricevuto",
+    _numOr_(data.paroleIndovinate, data.ParoleIndovinate, data.risposteEsatte, data.RisposteEsatte),
+    _siNo_(data.superato != null ? data.superato : data.Superato),
+    _numOr_(data.setAssegnato, data.SetAssegnato),
+    _numOr_(data.aiutiUsati, data.AiutiUsati),
+    _numOr_(data.errori, data.Errori)
   ];
   sheet.appendRow(riga);
   aggiornaClassifica();
@@ -138,42 +178,108 @@ function doGet(e) {
   });
 }
 
+/** Primo valore numerico valido tra gli argomenti (altrimenti 0). */
+function _numOr_() {
+  for (var i = 0; i < arguments.length; i++) {
+    var v = arguments[i];
+    if (v !== undefined && v !== null && v !== "" && !isNaN(Number(v))) return Number(v);
+  }
+  return 0;
+}
+
+/** true / "true" / "si" / "sì" / 1 → "sì", altrimenti "no". */
+function _siNo_(v) {
+  var s = String(v === undefined || v === null ? "" : v).toLowerCase();
+  return (s === "true" || s === "si" || s === "sì" || s === "1" || s === "yes") ? "sì" : "no";
+}
+
 /**
- * Riepilogo per giocatrice nella scheda Classifica
- * (punti totali, giochi completati, tempo complessivo, ultimo invio).
+ * Ordine di classifica: parole indovinate (desc), poi tempo netto in ms (asc),
+ * poi chi ha inviato per primo. a e b: { parole, tempoMs, ts }.
+ */
+function _confrontaClassifica_(a, b) {
+  if (b.parole !== a.parole) return b.parole - a.parole;
+  if (a.tempoMs !== b.tempoMs) return a.tempoMs - b.tempoMs;
+  return String(a.ts) < String(b.ts) ? -1 : (String(a.ts) > String(b.ts) ? 1 : 0);
+}
+
+/** Legge una riga della scheda Risultati in un oggetto comodo. */
+function _leggiRiga_(row) {
+  var parole = (row[11] !== "" && row[11] !== undefined) ? Number(row[11]) : Number(row[5] || 0);
+  return {
+    ts: row[0],
+    nome: String(row[1] || "").trim(),
+    giocoId: String(row[2] || ""),
+    parole: parole || 0,
+    totale: Number(row[6] || 0),
+    tempoMs: Number(row[7] || 0),
+    tempoFmt: row[8],
+    punti: Number(row[9] || 0),
+    superato: String(row[12] || "") === "sì",
+    set: row[13],
+    aiuti: Number(row[14] || 0)
+  };
+}
+
+/**
+ * Classifica per giocatrice (parole indovinate desc, poi tempo totale asc)
+ * e classifica di ogni puntata (scheda ClassificaGiochi).
  */
 function aggiornaClassifica() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var src = _getOrCreateSheet_(ss, FOGLIO_RISULTATI, INTESTAZIONE_RISULTATI);
   var dest = _getOrCreateSheet_(ss, FOGLIO_CLASSIFICA, INTESTAZIONE_CLASSIFICA);
+  var destGiochi = _getOrCreateSheet_(ss, FOGLIO_CLASSIFICA_GIOCHI, INTESTAZIONE_CLASSIFICA_GIOCHI);
   var last = src.getLastRow();
-  var map = {};
+  var righe = [];
   if (last >= 2) {
-    var values = src.getRange(2, 1, last - 1, INTESTAZIONE_RISULTATI.length).getValues();
-    values.forEach(function (row) {
-      var nome = String(row[1] || "").trim();
-      if (!nome) return;
-      if (!map[nome]) {
-        map[nome] = { punti: 0, giochi: 0, tempoMs: 0, ultimo: row[0] };
-      }
-      map[nome].punti += Number(row[9] || 0);
-      map[nome].giochi += 1;
-      map[nome].tempoMs += Number(row[7] || 0);
-      map[nome].ultimo = row[0];
-    });
+    righe = src.getRange(2, 1, last - 1, INTESTAZIONE_RISULTATI.length).getValues()
+      .map(_leggiRiga_)
+      .filter(function (r) { return r.nome; });
   }
-  var rows = Object.keys(map).map(function (nome) {
-    var x = map[nome];
-    return [nome, x.punti, x.giochi, _formatMs_(x.tempoMs), x.ultimo];
-  }).sort(function (a, b) {
-    if (b[1] !== a[1]) return b[1] - a[1];
-    return a[3] < b[3] ? -1 : 1;
+
+  // —— Per giocatrice ——
+  var map = {};
+  righe.forEach(function (r) {
+    if (!map[r.nome]) {
+      map[r.nome] = { nome: r.nome, parole: 0, superati: 0, giochi: 0, tempoMs: 0, aiuti: 0, punti: 0, ts: r.ts };
+    }
+    var x = map[r.nome];
+    x.parole += r.parole;
+    x.superati += r.superato ? 1 : 0;
+    x.giochi += 1;
+    x.tempoMs += r.tempoMs;
+    x.aiuti += r.aiuti;
+    x.punti += r.punti;
+    x.ts = r.ts;
+  });
+  var giocatrici = Object.keys(map).map(function (n) { return map[n]; }).sort(_confrontaClassifica_);
+  var rows = giocatrici.map(function (x, i) {
+    return [i + 1, x.nome, x.parole, x.superati, x.giochi, _formatMs_(x.tempoMs), x.aiuti, x.punti, x.ts];
   });
   if (dest.getLastRow() > 1) {
     dest.getRange(2, 1, dest.getLastRow() - 1, INTESTAZIONE_CLASSIFICA.length).clearContent();
   }
   if (rows.length) {
     dest.getRange(2, 1, rows.length, INTESTAZIONE_CLASSIFICA.length).setValues(rows);
+  }
+
+  // —— Per puntata ——
+  var perGioco = {};
+  righe.forEach(function (r) {
+    (perGioco[r.giocoId] = perGioco[r.giocoId] || []).push(r);
+  });
+  var righeGiochi = [];
+  Object.keys(perGioco).sort().forEach(function (id) {
+    perGioco[id].sort(_confrontaClassifica_).forEach(function (r, i) {
+      righeGiochi.push([id, i + 1, r.nome, r.parole, r.superato ? "sì" : "no", r.tempoFmt || _formatMs_(r.tempoMs), r.set, r.aiuti, r.ts]);
+    });
+  });
+  if (destGiochi.getLastRow() > 1) {
+    destGiochi.getRange(2, 1, destGiochi.getLastRow() - 1, INTESTAZIONE_CLASSIFICA_GIOCHI.length).clearContent();
+  }
+  if (righeGiochi.length) {
+    destGiochi.getRange(2, 1, righeGiochi.length, INTESTAZIONE_CLASSIFICA_GIOCHI.length).setValues(righeGiochi);
   }
 }
 

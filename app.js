@@ -146,8 +146,10 @@
       if (pace) html += '<p class="meta">' + escapeHtml(pace) + "</p>";
       html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
       if (official) {
-        html += '<p class="meta">Hai già giocato: ' + official.punteggio +
-          " punti in " + Core.formatTempo(official.tempoMs) + "</p>";
+        html += '<p class="meta">Hai già giocato: ' + (official.paroleIndovinate != null
+          ? official.paroleIndovinate + "/" + official.totaleDomande + " parole · " +
+            (official.superato ? "turno superato" : "turno non superato") + " · " + Core.formatTempo(official.tempoMs)
+          : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
       } else if (inProgress) {
         html += '<p class="meta">Partita in pausa · tempo netto ' +
           Core.formatTempo((session.timer && session.timer.elapsedMs) || 0) + "</p>";
@@ -279,7 +281,8 @@
       renderResult(game, official, { already: true });
       return;
     }
-    if (status === "closed" && !(session && session.engineState && !session.completed)) {
+    if (status === "closed") {
+      /* Puntata conclusa: niente nuove partite né riprese. */
       goHome();
       return;
     }
@@ -333,6 +336,7 @@
     var shouldPromptResume = !!(session && session.engineState && !session.completed);
     state.mounted = engine.mount($("board"), {
       game: game,
+      playerName: playerName(),
       savedState: session,
       getElapsedMs: function () { return state.timer.getElapsedMs(); },
       onProgress: function () { persistSession(); },
@@ -400,6 +404,19 @@
 
   function onGameComplete(score) {
     if (!state.game || !state.timer) return;
+    if (Core.getGameStatus(state.game, nowMs(), { preview: state.preview }) === "closed") {
+      /* La puntata si è chiusa mentre giocavi: nessun invio ufficiale. */
+      state.timer.stop();
+      persistSession({ completed: true, score: score });
+      main.innerHTML =
+        '<div class="game-view"><div class="board-wrap result-card">' +
+        "<h3>Puntata conclusa</h3>" +
+        "<p>Il tempo a disposizione per questa puntata è finito prima che tu terminassi: il risultato non viene registrato.</p>" +
+        '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
+        '<button type="button" class="btn btn-primary" id="btn-back-closed">Torna alla home</button></div></div></div>';
+      $("btn-back-closed").addEventListener("click", goHome);
+      return;
+    }
     state.timer.stop();
     persistSession({ completed: true, score: score });
     var wrap = $("board-wrap");
@@ -421,6 +438,13 @@
       formula: score.formula,
       statoInvio: "in_coda"
     };
+    /* Campi extra del gioco (es. Impiccato: parole indovinate, superato, set, aiuti). */
+    if (score.paroleIndovinate != null) {
+      result.paroleIndovinate = score.paroleIndovinate;
+      result.superato = !!score.superato;
+      result.setAssegnato = score.setAssegnato;
+      result.aiutiUsati = score.aiutiUsati || 0;
+    }
 
     var official = Core.saveOfficialResult(storage, result);
     var toSend = official.isOfficial ? official.result : official.result;
@@ -469,11 +493,19 @@
         '<div class="board-wrap result-card">' +
           "<h3>Ecco il tuo risultato!</h3>" +
           practiceNote +
+          (result.superato != null
+            ? '<p class="result-verdict ' + (result.superato ? "is-pass" : "is-fail") + '">' +
+              (result.superato ? "Turno superato! 🎉" : "Turno non superato: servivano almeno 3 parole.") + "</p>"
+            : "") +
           '<div class="result-grid">' +
-            '<div><span class="k">Punteggio</span><span class="v">' + result.punteggio + "</span></div>" +
+            (result.paroleIndovinate != null
+              ? '<div><span class="k">Parole indovinate</span><span class="v">' + result.paroleIndovinate + " / " + result.totaleDomande + "</span></div>"
+              : '<div><span class="k">Punteggio</span><span class="v">' + result.punteggio + "</span></div>") +
             '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
-            '<div><span class="k">Risposte esatte</span><span class="v">' +
-              result.risposteEsatte + " / " + result.totaleDomande + "</span></div>" +
+            (result.paroleIndovinate != null
+              ? '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
+                '<div><span class="k">Il tuo set</span><span class="v">Set ' + result.setAssegnato + "</span></div>"
+              : '<div><span class="k">Risposte esatte</span><span class="v">' + result.risposteEsatte + " / " + result.totaleDomande + "</span></div>") +
             '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
           "</div>" +
           '<p class="formula">' + escapeHtml(result.formula || Core.FORMULE[game.scoringMode] || "") + "</p>" +

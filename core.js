@@ -17,7 +17,9 @@
     tempo:
       "Punteggio = max(0, 10.000 − secondi netti). Più sei veloce, più punti fai.",
     tempo_e_risposte:
-      "Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50)."
+      "Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50).",
+    parole_e_tempo:
+      "Classifica: prima le parole indovinate (con almeno 3 su 5 superi il turno), a parità vince il tempo netto più breve."
   };
 
   function gameStateKey(gameId) {
@@ -175,6 +177,9 @@
     var punteggio;
     if (mode === "tempo_e_risposte") {
       punteggio = esatte * 1000 + Math.max(0, 5000 - secondi) - errori * 50;
+    } else if (mode === "parole_e_tempo") {
+      /* Ordinabile con un solo numero: prima le parole, poi il tempo (meno secondi = più punti). */
+      punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
     } else {
       punteggio = Math.max(0, 10000 - secondi);
     }
@@ -472,6 +477,61 @@
     });
   }
 
+  /* —— Set di parole assegnato in base al nickname (stesso nickname → stesso set) —— */
+
+  function normalizeNickname(name) {
+    var s = String(name == null ? "" : name).trim().toLowerCase();
+    if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return s.replace(/\s+/g, " ");
+  }
+
+  /** FNV-1a a 32 bit: stabile su ogni dispositivo e browser. */
+  function hashString(str) {
+    var h = 0x811c9dc5;
+    var s = String(str);
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  /**
+   * Indice (0-based) del set assegnato. overrides: { "nickname": numeroSet (1-based) }.
+   */
+  function assignSetIndex(name, count, overrides) {
+    var n = Math.max(1, Number(count) || 1);
+    var key = normalizeNickname(name);
+    if (overrides) {
+      var keys = Object.keys(overrides);
+      for (var i = 0; i < keys.length; i++) {
+        if (normalizeNickname(keys[i]) === key) {
+          var forced = Math.floor(Number(overrides[keys[i]]));
+          if (forced >= 1 && forced <= n) return forced - 1;
+        }
+      }
+    }
+    return hashString(key) % n;
+  }
+
+  /**
+   * Classifica: prima parole indovinate (desc), poi tempo netto (asc),
+   * poi chi ha inviato prima. Usata dai test e rispecchiata in Code.gs.
+   */
+  function compareRanking(a, b) {
+    var pa = Number(a.paroleIndovinate != null ? a.paroleIndovinate : a.risposteEsatte) || 0;
+    var pb = Number(b.paroleIndovinate != null ? b.paroleIndovinate : b.risposteEsatte) || 0;
+    if (pb !== pa) return pb - pa;
+    var ta = Number(a.tempoMs) || 0;
+    var tb = Number(b.tempoMs) || 0;
+    if (ta !== tb) return ta - tb;
+    return String(a.timestamp || "") < String(b.timestamp || "") ? -1 : 1;
+  }
+
+  function rankResults(list) {
+    return list.slice().sort(compareRanking);
+  }
+
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -519,6 +579,11 @@
     removePending: removePending,
     submitResult: submitResult,
     flushPendingQueue: flushPendingQueue,
+    normalizeNickname: normalizeNickname,
+    hashString: hashString,
+    assignSetIndex: assignSetIndex,
+    compareRanking: compareRanking,
+    rankResults: rankResults,
     mulberry32: mulberry32,
     shuffle: shuffle,
     gameStateKey: gameStateKey

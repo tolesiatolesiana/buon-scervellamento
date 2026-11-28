@@ -633,22 +633,11 @@ button, input {
 }
 
 /* —— Impiccato —— */
-.hangman-top {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.gallows {
-  width: 92px;
-  height: 110px;
-  color: var(--gold-soft);
-  flex: 0 0 auto;
-}
 .hangman-meta { flex: 1; min-width: 0; }
 .hangman-round { margin: 0; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal-soft); }
 .hangman-clue { margin: 4px 0; font-size: 1.02rem; }
-.hangman-lives { margin: 0; letter-spacing: 0.12em; color: var(--coral-soft); }
+.hangman-lives { margin: 0; color: var(--coral-soft); }
+.hangman-lives .hearts { letter-spacing: 0.12em; white-space: nowrap; }
 .lives-lost { opacity: 0.25; }
 .hangman-word {
   display: flex;
@@ -695,6 +684,219 @@ button, input {
 }
 .hangman-result.is-win { color: var(--ok); }
 .hangman-result.is-lose { color: var(--coral-soft); }
+
+/* —— Impiccato: scena del giullare che cammina verso la forca —— */
+.hangman { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hangman-scene {
+  --step: 0;
+  --jester-flip: -1; /* la silhouette originale corre a sinistra: la giriamo verso la forca */
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  height: clamp(150px, 44vw, 230px);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  /* Cielo d'inverno chiaro: la silhouette nera del giullare deve leggersi bene. */
+  background: linear-gradient(180deg, #eaf1ff 0%, #f8f3ff 62%, #fdfaf2 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  isolation: isolate;
+}
+.scene-sky::before, .scene-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(2px 2px at 12% 22%, rgba(120, 150, 210, 0.45) 50%, transparent 52%),
+    radial-gradient(2px 2px at 38% 12%, rgba(120, 150, 210, 0.35) 50%, transparent 52%),
+    radial-gradient(2px 2px at 63% 30%, rgba(120, 150, 210, 0.4) 50%, transparent 52%),
+    radial-gradient(2px 2px at 84% 16%, rgba(120, 150, 210, 0.35) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 25% 46%, rgba(120, 150, 210, 0.3) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 72% 52%, rgba(120, 150, 210, 0.3) 50%, transparent 52%);
+  z-index: 0;
+}
+.scene-sky::after { transform: translate(6%, 9%); opacity: 0.6; }
+.scene-ground {
+  position: absolute;
+  left: -2%; right: -2%; bottom: 0;
+  height: 13%;
+  background: linear-gradient(180deg, #ffffff 0%, #dfe8f7 100%);
+  border-top: 2px solid #c9d6ee;
+  border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+  z-index: 1;
+}
+.scene-forca {
+  position: absolute;
+  right: 3%;
+  bottom: 7%;
+  width: 32%;
+  height: 90%;
+  object-fit: contain;
+  object-position: right bottom;
+  z-index: 2;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.scene-mover {
+  position: absolute;
+  bottom: 7%;
+  width: 26%;
+  height: 80%;
+  /* passo 0..6: il giullare percorre la scena e si ferma accanto alla forca (senza finire nel cappio) */
+  left: calc(2% + var(--step) * 6%);
+  transition: left 0.9s cubic-bezier(0.45, 0.05, 0.4, 1);
+  z-index: 3;
+}
+.hangman-scene.no-move .scene-mover { transition: none; }
+/* Se la silhouette guarda a sinistra: .hangman-scene { --jester-flip: -1; } */
+.scene-flip { display: block; width: 100%; height: 100%; transform: scaleX(var(--jester-flip, 1)); }
+.scene-jester {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  transform-origin: 50% 100%;
+  animation: jester-idle 2.6s ease-in-out infinite;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.hangman-scene.is-walking .scene-jester { animation: jester-walk 0.46s ease-in-out infinite; }
+.hangman-scene.is-entering .scene-jester { animation: jester-enter 0.9s ease-out both, jester-idle 2.6s 0.9s ease-in-out infinite; }
+.hangman-scene.is-cheer .scene-jester { animation: jester-cheer 0.62s ease-out 2; }
+.hangman-scene.is-oops .scene-jester { animation: jester-oops 1.1s ease-in-out forwards; }
+.hangman-scene.is-static-cheer .scene-jester { animation: none; transform: translateY(-6px); }
+.hangman-scene.is-static-oops .scene-jester { animation: none; transform: rotate(-12deg) scale(1.04, 0.92); }
+
+.scene-burst {
+  position: absolute;
+  left: 50%;
+  top: -2%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2a1b55;
+  color: var(--gold-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.scene-burst:empty { display: none; }
+.hangman-scene.is-cheer .scene-burst,
+.hangman-scene.is-oops .scene-burst { animation: burst-pop 1.6s ease-out forwards; }
+
+@keyframes jester-idle {
+  0%, 100% { transform: translateY(0) rotate(-1.6deg); }
+  50% { transform: translateY(-3px) rotate(1.6deg); }
+}
+@keyframes jester-walk {
+  0% { transform: translateY(0) rotate(-6deg); }
+  25% { transform: translateY(-9px) rotate(0deg); }
+  50% { transform: translateY(0) rotate(6deg); }
+  75% { transform: translateY(-9px) rotate(0deg); }
+  100% { transform: translateY(0) rotate(-6deg); }
+}
+@keyframes jester-enter {
+  0% { transform: translateY(-16px) scale(0.85); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes jester-cheer {
+  0% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  25% { transform: translateY(-34px) scale(0.97, 1.05) rotate(-9deg); }
+  50% { transform: translateY(0) scale(1.06, 0.92) rotate(0deg); }
+  75% { transform: translateY(-20px) scale(0.98, 1.03) rotate(9deg); }
+  100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+@keyframes jester-oops {
+  0% { transform: translateY(0) rotate(0deg) scale(1); }
+  35% { transform: translateY(-42px) rotate(-180deg) scale(1.02); }
+  65% { transform: translateY(-30px) rotate(-340deg) scale(1.02); }
+  100% { transform: translateY(0) rotate(-372deg) scale(1.04, 0.92); }
+}
+@keyframes burst-pop {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.8); }
+  20% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-mover { transition: none; }
+  .scene-jester,
+  .hangman-scene.is-walking .scene-jester,
+  .hangman-scene.is-entering .scene-jester,
+  .hangman-scene.is-cheer .scene-jester,
+  .hangman-scene.is-oops .scene-jester { animation: none; }
+  .hangman-scene.is-cheer .scene-jester { transform: translateY(-6px); }
+  .hangman-scene.is-oops .scene-jester { transform: rotate(-12deg) scale(1.04, 0.92); }
+  .scene-burst,
+  .hangman-scene.is-cheer .scene-burst,
+  .hangman-scene.is-oops .scene-burst { animation: none; opacity: 1; }
+}
+
+.hangman-rules {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 8px 12px;
+  font-size: 0.92rem;
+}
+.hangman-rules summary { cursor: pointer; font-weight: 600; color: var(--gold-soft); min-height: 28px; }
+.hangman-rules ul { margin: 6px 0 2px; padding-left: 1.1em; color: var(--muted); }
+.hangman-rules li { margin: 4px 0; }
+.hangman-rules strong { color: var(--text); }
+.hangman-set { color: var(--gold-soft); }
+
+.hangman-word .letter-gap { width: 14px; flex: 0 0 auto; }
+.hangman-word .letter-dash { border-bottom-color: transparent; min-width: 14px; padding: 0 2px; color: var(--gold-soft); }
+.hangman-word .letter.is-helped { color: var(--teal-soft); border-bottom-color: var(--teal); }
+.hangman-word { gap: 5px; }
+.hangman-word .letter { min-width: 24px; padding: 0 4px; }
+
+.hangman-answer { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.hangman-answer label { font-size: 0.82rem; color: var(--teal-soft); letter-spacing: 0.06em; text-transform: uppercase; }
+.answer-row { display: flex; gap: 8px; min-width: 0; }
+.answer-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--touch);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  padding: 0 12px;
+  font-size: 1rem;
+  text-transform: uppercase;
+}
+.answer-row input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.answer-msg { margin: 0; min-height: 1.2em; font-size: 0.88rem; color: var(--muted); }
+.answer-msg.is-bad { color: var(--coral-soft); }
+.answer-msg.is-ok { color: var(--ok); }
+
+.hangman-help {
+  width: 100%;
+  margin: 0 0 12px;
+  border-style: dashed;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.hangman-help.is-charging { color: var(--gold-soft); border-color: var(--gold); }
+.hangman-help.is-ready {
+  background: rgba(46, 201, 192, 0.18);
+  border: 1px solid var(--teal);
+  color: var(--teal-soft);
+  font-weight: 600;
+}
+.hangman-help[disabled] { cursor: not-allowed; opacity: 0.9; }
+.key.is-help { background: rgba(46, 201, 192, 0.25); border-color: var(--teal); color: var(--teal-soft); }
+.key { min-width: 0; flex: 1 1 0; max-width: 46px; padding: 0 2px; }
+.key-row { flex-wrap: nowrap; gap: 5px; }
+.result-verdict { margin: 0 0 12px; font-weight: 700; }
+.result-verdict.is-pass { color: var(--ok); }
+.result-verdict.is-fail { color: var(--coral-soft); }
 
 /* —— Scaffold —— */
 .scaffold { text-align: center; padding: 24px 8px; }

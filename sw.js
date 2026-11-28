@@ -2,7 +2,7 @@
  * Service Worker — cache degli asset della piattaforma per l'uso offline.
  * I punteggi restano in coda locale e partono quando torna la rete.
  */
-const CACHE_NAME = "scervellamento-v3";
+const CACHE_NAME = "scervellamento-v4";
 const ASSETS = [
   "./",
   "index.html",
@@ -24,6 +24,8 @@ const ASSETS = [
   "assets/mascotte_scervellamento.png",
   "assets/avatar_giullare.webp",
   "assets/avatar_giullare.png",
+  "assets/impiccato_forca.webp",
+  "assets/impiccato_giullare.webp",
   "assets/icon-192.png",
   "assets/icon-512.png",
   "assets/apple-touch-icon.png",

@@ -53,9 +53,9 @@ Quando la pubblicheremo, basterà caricare questa cartella su GitHub Pages, Netl
 6. Ricarica il sito e tocca **Sincronizza ora** se hai già dei risultati in coda.
 
 Colonne del foglio *Risultati*:  
-`Timestamp, Giocatrice, GiocoID, TitoloGioco, Tipo, RisposteEsatte, TotaleDomande, TempoMs, TempoFormattato, Punteggio, StatoInvio`.
+`Timestamp, Giocatrice, GiocoID, TitoloGioco, Tipo, RisposteEsatte, TotaleDomande, TempoMs, TempoFormattato, Punteggio, StatoInvio, ParoleIndovinate, Superato, SetAssegnato, AiutiUsati, Errori`.
 
-La scheda *Classifica* si aggiorna da sola (punti totali, giochi completati, tempo complessivo).
+Le schede *Classifica* (per giocatrice) e *ClassificaGiochi* (per puntata) si aggiornano da sole e sono ordinate per **parole indovinate (decrescente)** e poi **tempo netto (crescente)**.
 
 ## Come si cambiano date e giochi
 
@@ -70,6 +70,19 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
 La mappatura dei motori alle date è **provvisoria** finché Francesca non assegna il gioco definitivo a ogni puntata: basta cambiare `engine`, `title`, `subtitle` e `data`.
+
+## Impiccato · «Il giullare e la forca» (bonus del 3 dicembre)
+
+- 1 giro da **5 nomi** di cinema e musica d'Asia; si **supera il turno con almeno 3 nomi indovinati**.
+- Classifica: prima le parole indovinate, a parità vince il **tempo netto** più breve.
+- **5 set da 5 nomi**, assegnati dal nickname (stesso nickname → stesso set, anche ricaricando).
+  I nomi stanno in `config.js` (`IMPICCATO_SETS`): basta cambiare `word` e `clue`.
+  Per forzare un set a una giocatrice: `setOverrides: { "Luna": 3 }`.
+- Ogni parola ha **6 errori**: contano la lettera sbagliata e il nome intero sbagliato. Al 6° errore la parola è persa.
+- Il **giullare cammina verso la forca**: un passo per ogni errore; all'ultimo errore salta via, alla parola indovinata fa un saltello.
+- **AIUTO**: dopo 2 nomi interi sbagliati sulla stessa parola si attiva; svela una lettera (mai l'ultima) e si ricarica per 60 secondi di tempo netto (in pausa si ferma).
+- Immagini: `assets/impiccato_forca.webp` e `assets/impiccato_giullare.webp` (da PNG con `python3 tools/prepara_immagini.py FORCA.png GIULLARE.png`).
+- Nel foglio Google arrivano: parole indovinate, superato sì/no, tempo netto, set assegnato, aiuti usati.
 
 ## Struttura della cartella
 
