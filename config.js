@@ -111,7 +111,11 @@ var IMPICCATO_REGOLE = {
  * Le immagini sono still/poster promozionali ufficiali di titoli asiatici recenti,
  * usati per un gioco privato del forum. Titolo, piattaforma, anno e fonti sono anche nel README.
  * Per sostituirle: metti il file in assets/puzzle/ (3:2, es. 1200×800 webp), aggiorna qui
- * e nella lista ASSETS di sw.js. Il titolo compare come rivelazione a puzzle finito.
+ * e nella lista ASSETS di sw.js.
+ * A puzzle ricomposto NON si rivela il titolo: compare un `indizio` (modificabile qui)
+ * e un campo per indovinare. In `titoliAccettati` metti i titoli alternativi verificati
+ * (inglese, originale, romanizzazione, italiano se esiste). Il confronto è tollerante
+ * (maiuscole, accenti, articoli, piccoli refusi).
  */
 var PUZZLE_IMMAGINI = [
   {
@@ -123,7 +127,19 @@ var PUZZLE_IMMAGINI = [
     tipo: "Serie TV · Corea del Sud",
     piattaforma: "Netflix",
     fonteDisponibilita: "https://www.netflix.com/title/81681535",
-    fonteImmagine: "https://image.tmdb.org/t/p/original/tlwHxXNuuseSkscIfRRiCYdTXlk.jpg"
+    fonteImmagine: "https://image.tmdb.org/t/p/original/tlwHxXNuuseSkscIfRRiCYdTXlk.jpg",
+    indizio: "Drama Netflix del 2025 ambientato sull'isola di Jeju, dalla povertà degli anni Cinquanta fino a oggi: una ragazza che sogna di diventare poetessa e il ragazzo fedele al suo fianco, interpretati da IU e Park Bo-gum.",
+    titoliAccettati: [
+      "Quando la vita ti dà mandarini",
+      "Pokssak sogatsuda",
+      "Pokssak Sog-atsuda",
+      "Pokssak sog-atsuda",
+      "P'okssak sogassuda",
+      "Pokssak Sogassuda",
+      "You Have Done Well",
+      "Thank You for Your Hard Work",
+      "Grazie per il tuo duro lavoro"
+    ]
   },
   {
     id: "immagine-2",
@@ -134,7 +150,22 @@ var PUZZLE_IMMAGINI = [
     tipo: "Serie TV · Corea del Sud",
     piattaforma: "Viki",
     fonteDisponibilita: "https://www.viki.com/tv/41235c-moon-river",
-    fonteImmagine: "https://image.tmdb.org/t/p/original/2i4WbWTwMNTHAVuoAcAUrI05PP1.jpg"
+    fonteImmagine: "https://image.tmdb.org/t/p/original/2i4WbWTwMNTHAVuoAcAUrI05PP1.jpg",
+    indizio: "Drama storico-fantasy del 2025 su Viki: un principe ereditario della Joseon, dopo aver perso la consorte, si scambia il corpo con una mercante che le assomiglia in modo sconcertante. Protagonisti Kang Tae-oh e Kim Se-jeong.",
+    titoliAccettati: [
+      "Igangeneun dari heureunda",
+      "Igangeneun dali heureunda",
+      "Yigangeneun dalyi heureunda",
+      "Igangenun tari hurunda",
+      "I-gang-e-neun Dal-i Heu-reun-da",
+      "The Moon Flows in This River",
+      "The Moon Flows Over the River",
+      "The Moon Flows Through the River",
+      "Moonlight Flows Over the Yi River",
+      "Fiume di Luna",
+      "La luna scorre in questo fiume",
+      "Il chiaro di luna scorre sul fiume Yi"
+    ]
   },
   {
     id: "immagine-3",
@@ -145,7 +176,14 @@ var PUZZLE_IMMAGINI = [
     tipo: "Film · Giappone",
     piattaforma: "Prime Video",
     fonteDisponibilita: "https://press.amazonmgmstudios.com/us/en/press-release/prime-video-to-premiere-amazon-original-film-broke",
-    fonteImmagine: "https://image.tmdb.org/t/p/original/vJ8hQnwkNjTZ7LiZirfIZ6Im9aa.jpg"
+    fonteImmagine: "https://image.tmdb.org/t/p/original/vJ8hQnwkNjTZ7LiZirfIZ6Im9aa.jpg",
+    indizio: "Film di Takeshi Kitano presentato a Venezia nel 2024 e poi arrivato in esclusiva su Prime Video: un sicario della yakuza racconta due volte la stessa storia, prima come thriller gelido e poi come parodia slapstick di se stesso.",
+    titoliAccettati: [
+      "ブロークン レイジ",
+      "Burōkun reiji",
+      "Burokun reiji",
+      "Rabbia infranta"
+    ]
   }
 ];
 
@@ -157,7 +195,8 @@ var PUZZLE_REGOLE = {
   firstHelpAfterSec: 180,  // il primo AIUTO si accende dopo 3 minuti di tempo netto
   helpCooldownSec: 300,    // poi si ricarica per 5 minuti di tempo netto (in pausa si ferma)
   helpMax: 5,              // al massimo 5 aiuti a testa
-  helpPenaltySec: 60       // ogni aiuto aggiunge 60 secondi al tempo di classifica
+  helpPenaltySec: 60,      // ogni aiuto aggiunge 60 secondi al tempo di classifica
+  guessMax: 3              // tentativi per indovinare il titolo (il tempo di questa fase non conta)
 };
 
 window.PiattaformaConfig = {

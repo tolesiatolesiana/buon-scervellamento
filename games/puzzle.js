@@ -11,11 +11,14 @@
  *    Funziona con mouse e touch (pointer events, touch-action: none sui pezzi).
  *  - AIUTO: sistema da solo un pezzo. Il primo è disponibile dopo 3 minuti di tempo netto,
  *    poi si ricarica per 5 minuti di tempo netto (in pausa si ferma), al massimo 5 aiuti.
- *  - Classifica: prima chi completa il puzzle, poi il TEMPO EFFETTIVO più basso =
- *    tempo netto + 60 secondi per ogni aiuto usato; a parità meno aiuti, poi chi ha finito prima.
- *  - A puzzle finito compare il titolo del film/serie come rivelazione.
- *  - Stato (posizioni, pezzi sistemati, aiuti, tempo) salvato dalla piattaforma in localStorage:
- *    si riprende anche giorni dopo, dentro la finestra 5 dic 9:00 → 6 dic 23:00.
+ *  - A puzzle ricomposto il cronometro si ferma: compare un INDIZIO e si indovina il titolo
+ *    (3 tentativi, confronto tollerante). Risposta giusta → stella ⭐. Il tempo per
+ *    indovinare NON conta. Poi si rivelano titolo, anno e piattaforma.
+ *  - Classifica: prima chi ha la stella, poi il TEMPO EFFETTIVO più basso =
+ *    tempo netto + 60 secondi per ogni aiuto usato; i non completati restano in fondo.
+ *    A parità di stella e tempo, meno aiuti, poi chi ha inviato prima.
+ *  - Stato (posizioni, pezzi, aiuti, tentativi sul titolo, tempo) salvato in localStorage:
+ *    si riprende anche giorni dopo, anche a metà della domanda sul titolo.
  */
 (function (root) {
   "use strict";
@@ -29,7 +32,8 @@
     firstHelpAfterSec: 180,
     helpCooldownSec: 300,
     helpMax: 5,
-    helpPenaltySec: 60
+    helpPenaltySec: 60,
+    guessMax: 3
   };
 
   /* Le forme a incastro sono uguali per tutte le giocatrici. */
@@ -191,7 +195,12 @@
       helpPenaltyMs: cfg(data, "helpPenaltySec") * 1000,
       helpReadyAtMs: cfg(data, "firstHelpAfterSec") * 1000,
       complete: false,
-      finalElapsedMs: null
+      finalElapsedMs: null,
+      guessMax: Math.max(1, Math.round(cfg(data, "guessMax"))),
+      guessUsed: 0,
+      guessHistory: [],
+      stella: false,
+      titleResolved: false
     };
     state.seed = typeof options.seed === "number" ? options.seed >>> 0 : seedFor(options.playerName, state.imageId, 0);
     scatter(state, state.seed);
@@ -200,7 +209,8 @@
 
   function copyState(state) {
     return Object.assign({}, state, {
-      pieces: state.pieces.map(function (p) { return Object.assign({}, p); })
+      pieces: state.pieces.map(function (p) { return Object.assign({}, p); }),
+      guessHistory: Array.isArray(state.guessHistory) ? state.guessHistory.slice() : []
     });
   }
 
@@ -315,6 +325,114 @@
     return next;
   }
 
+
+  /* ——— Indovinare il titolo (dopo il completamento del puzzle) ——— */
+
+  var TITLE_ARTICLES = /^(il|lo|la|gli|le|l|un|uno|una|the|a|an|el|los|las|les)\s+/;
+  var TITLE_TAILS = /\s+(netflix|viki|prime video|amazon prime|prime|drama|kdrama|serie tv|serie|film|movie)$/;
+
+  function stripDiacritics(s) {
+    return String(s == null ? "" : s)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .normalize("NFC");
+  }
+
+  function normalizeTitle(s) {
+    var t = stripDiacritics(s).toLowerCase();
+    t = t.replace(/[’'`´]/g, "");
+    t = t.replace(/&/g, " e ");
+    t = t.replace(/[^a-z0-9\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]+/g, " ");
+    t = t.replace(/\s+/g, " ").trim();
+    while (TITLE_TAILS.test(t)) t = t.replace(TITLE_TAILS, "").trim();
+    while (TITLE_ARTICLES.test(t)) t = t.replace(TITLE_ARTICLES, "").trim();
+    return t;
+  }
+
+  function levenshtein(a, b) {
+    var m = a.length, n = b.length, i, j;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    var prev = new Array(n + 1), cur = new Array(n + 1);
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) {
+        var cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      }
+      var tmp = prev; prev = cur; cur = tmp;
+    }
+    return prev[n];
+  }
+
+  function typoAllowance(len) {
+    if (len <= 4) return 0;
+    if (len <= 8) return 1;
+    if (len <= 16) return 2;
+    return 3;
+  }
+
+  function titlesMatch(guess, accepted) {
+    var g = normalizeTitle(guess);
+    if (!g) return false;
+    var gTight = g.replace(/ /g, "");
+    accepted = accepted || [];
+    for (var i = 0; i < accepted.length; i++) {
+      var a = normalizeTitle(accepted[i]);
+      if (!a) continue;
+      var aTight = a.replace(/ /g, "");
+      if (g === a || gTight === aTight) return true;
+      var len = Math.max(g.length, a.length);
+      var dist = levenshtein(g, a);
+      if (dist > 0 && dist <= typoAllowance(len) && dist < len / 2) return true;
+      var lenT = Math.max(gTight.length, aTight.length);
+      var distT = levenshtein(gTight, aTight);
+      if (distT > 0 && distT <= typoAllowance(lenT) && distT < lenT / 2) return true;
+    }
+    return false;
+  }
+
+  function acceptedTitles(img) {
+    var list = [], seen = {};
+    function add(s) {
+      var k = normalizeTitle(s);
+      if (!s || !String(s).trim() || seen[k]) return;
+      seen[k] = true;
+      list.push(String(s).trim());
+    }
+    if (!img) return list;
+    add(img.titolo);
+    add(img.titoloOriginale);
+    (img.titoliAccettati || []).forEach(add);
+    return list;
+  }
+
+  function guessTitle(state, text, data) {
+    if (!state || !state.complete || state.titleResolved) {
+      return { state: state, event: "ignored" };
+    }
+    var answer = String(text == null ? "" : text).trim();
+    if (!answer) return { state: state, event: "ignored", reason: "empty" };
+    var next = copyState(state);
+    next.guessHistory = (next.guessHistory || []).concat([answer]);
+    next.guessUsed = (next.guessUsed || 0) + 1;
+    var images = pickImages(data);
+    var img = images[next.imageIndex] || {};
+    var ok = titlesMatch(answer, acceptedTitles(img));
+    if (ok) {
+      next.stella = true;
+      next.titleResolved = true;
+      return { state: next, event: "star" };
+    }
+    if (next.guessUsed >= (next.guessMax || 3)) {
+      next.stella = false;
+      next.titleResolved = true;
+      return { state: next, event: "giveup" };
+    }
+    return { state: next, event: "miss", remaining: (next.guessMax || 3) - next.guessUsed };
+  }
+
   /* ——— Punteggio ——— */
 
   function tempoEffettivoMs(state, elapsedMs) {
@@ -331,7 +449,8 @@
       tempoEffettivoMs: eff,
       risposteEsatte: state.placedCount,
       totaleDomande: state.pieces.length,
-      errori: 0
+      errori: 0,
+      stella: !!state.stella
     });
     var images = pickImages((game && game.data) || data);
     var img = images[state.imageIndex] || {};
@@ -347,6 +466,10 @@
     base.piattaformaRivelata = img.piattaforma || "";
     base.annoRivelato = img.anno || "";
     base.fileRivelato = img.file || "";
+    base.stella = !!state.stella;
+    base.titleResolved = !!state.titleResolved;
+    base.tentativiTitolo = state.guessUsed || 0;
+    base.indizio = img.indizio || "";
     return base;
   }
 
@@ -370,6 +493,11 @@
         var byId = images.map(function (im) { return im.id; }).indexOf(state.imageId);
         state.imageIndex = byId >= 0 ? byId : 0;
       }
+      if (state.guessMax == null) state.guessMax = cfg(data, "guessMax");
+      if (state.guessUsed == null) state.guessUsed = 0;
+      if (!Array.isArray(state.guessHistory)) state.guessHistory = [];
+      if (state.stella == null) state.stella = false;
+      if (state.titleResolved == null) state.titleResolved = false;
     } else {
       state = createState(data, { playerName: ctx.playerName || "" });
     }
@@ -402,8 +530,9 @@
             "<li>L'immagine si <strong>frantuma in " + state.pieces.length + " pezzi</strong>: trascinali nel riquadro tratteggiato per ricomporla. Scopri a fine puzzle da quale film o serie viene!</li>" +
             "<li>I pezzi sono <strong>magnetici</strong>: vicino al loro posto si agganciano da soli e restano fissi.</li>" +
             "<li><strong>AIUTO</strong>: sistema un pezzo al posto tuo. Il primo si accende dopo " + Math.round(cfg(data, "firstHelpAfterSec") / 60) + " minuti di tempo netto, poi si ricarica per " + Math.round(state.helpCooldownMs / 60000) + " minuti (in pausa si ferma). Al massimo " + state.helpMax + " aiuti; ognuno aggiunge <strong>" + Math.round(state.helpPenaltyMs / 1000) + " secondi</strong> al tuo tempo di classifica.</li>" +
-            "<li>In classifica conta prima chi completa il puzzle, poi il <strong>tempo effettivo</strong> (tempo netto + penalità degli aiuti).</li>" +
-            "<li>Puoi smettere quando vuoi: il puzzle si salva e riparte da dove eri, anche domani.</li>" +
+            "<li>Quando hai ricomposto l'immagine il tempo si ferma: compare un <strong>indizio</strong> e hai <strong>" + state.guessMax + " tentativi</strong> per dire di che drama si tratta. Se indovini prendi una <strong>stella ⭐</strong> (il tempo per rispondere non conta).</li>" +
+            "<li>In classifica conta prima la <strong>stella</strong>, poi il <strong>tempo effettivo</strong> (tempo netto + 60 secondi per ogni aiuto). Chi non completa il puzzle resta in fondo.</li>" +
+            "<li>Puoi smettere quando vuoi: il puzzle si salva e riparte da dove eri, anche a metà della domanda sul titolo.</li>" +
           "</ul>" +
         "</details>" +
         '<div class="pz-bar">' +
@@ -530,30 +659,112 @@
 
     /* ——— Fine puzzle ——— */
 
-    function showReveal(animate) {
-      table.classList.add("is-complete");
-      els["pz-final"].classList.toggle("is-instant", !animate);
-      els["pz-tray-label"].classList.add("hidden");
+    function fitReveal() {
+      if (!L || !els["pz-reveal"]) return;
+      var rv = els["pz-reveal"];
+      var top = parseFloat(rv.style.top) || (g.trayTop * L.B - 6);
+      var need = top + rv.offsetHeight + 16;
+      if (table.clientHeight < need) table.style.height = Math.round(need) + "px";
+    }
+
+    function timeLine() {
       var net = state.finalElapsedMs != null ? state.finalElapsedMs : elapsed();
       var eff = tempoEffettivoMs(state, net);
-      var rv = els["pz-reveal"];
-      rv.classList.remove("hidden");
-      rv.innerHTML =
-        '<p class="pz-reveal-kicker">Puzzle completato! 🎉</p>' +
-        '<h3 class="pz-reveal-title">' + escapeText(img.titolo) + "</h3>" +
-        '<p class="pz-reveal-meta">' + escapeText([img.tipo, img.anno, img.piattaforma ? "su " + img.piattaforma : ""].filter(Boolean).join(" · ")) + "</p>" +
-        '<p class="pz-reveal-stats">Tempo netto <strong>' + fmt(net) + "</strong> · Aiuti <strong>" + state.helpUsed +
-          "</strong> · Tempo effettivo <strong>" + fmt(eff) + "</strong></p>" +
-        '<button type="button" class="btn btn-primary" id="pz-done">Vedi il risultato</button>';
-      var done = rv.querySelector("#pz-done");
+      return "Tempo netto <strong>" + fmt(net) + "</strong> · Aiuti <strong>" + state.helpUsed +
+        "</strong> · Tempo effettivo <strong>" + fmt(eff) + "</strong>";
+    }
+
+    function freezeNow() {
+      later(function () { if (ctx.freezeTimer) ctx.freezeTimer(); }, 60);
+    }
+
+    function bindDone() {
+      var done = els["pz-reveal"].querySelector("#pz-done");
+      if (!done) return;
       done.addEventListener("click", function () {
         if (doneCalled) return;
         doneCalled = true;
         if (ctx.onComplete) ctx.onComplete(scoreFromState(state, game, elapsed()));
       });
+    }
+
+    function showGuess(animate) {
+      table.classList.add("is-complete");
+      els["pz-final"].classList.toggle("is-instant", !animate);
+      els["pz-tray-label"].classList.add("hidden");
+      var left = Math.max(0, (state.guessMax || 3) - (state.guessUsed || 0));
+      var rv = els["pz-reveal"];
+      rv.classList.remove("hidden");
+      rv.innerHTML =
+        '<p class="pz-reveal-kicker">Puzzle completato! 🎉</p>' +
+        '<p class="pz-reveal-stats">' + timeLine() + " · il cronometro è fermo</p>" +
+        '<p class="pz-hint-label">Indizio per il titolo</p>' +
+        '<p class="pz-hint" id="pz-hint">' + escapeText(img.indizio || "Indovina da quale film o serie viene questo fotogramma.") + "</p>" +
+        '<form class="pz-guess-form" id="pz-guess-form" autocomplete="off">' +
+          '<label for="pz-guess">Di che drama si tratta?</label>' +
+          '<input type="text" id="pz-guess" name="titolo" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scrivi il titolo">' +
+          '<button type="submit" class="btn btn-primary" id="pz-guess-btn">Prova</button>' +
+          '<p class="pz-guess-left" id="pz-guess-left">' +
+            (left === 1 ? "Hai ancora 1 tentativo." : "Hai " + left + " tentativi.") +
+          "</p>" +
+        "</form>";
+      var form = rv.querySelector("#pz-guess-form");
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var input = rv.querySelector("#pz-guess");
+        var r = guessTitle(state, input && input.value, data);
+        if (r.event === "ignored") {
+          say("", "Scrivi un titolo per provare.");
+          if (input) input.focus();
+          return;
+        }
+        state = r.state;
+        emitProgress();
+        if (r.event === "star") {
+          say("ok", "Brava! È proprio questo: stella presa! ⭐");
+          showReveal(false);
+          return;
+        }
+        if (r.event === "giveup") {
+          say("", "I tentativi sono finiti: ecco il titolo.");
+          showReveal(false);
+          return;
+        }
+        var remain = r.remaining;
+        say("", "Non è questo. Ti " + (remain === 1 ? "resta 1 tentativo." : "restano " + remain + " tentativi."));
+        var leftEl = rv.querySelector("#pz-guess-left");
+        if (leftEl) leftEl.textContent = remain === 1 ? "Hai ancora 1 tentativo." : "Hai " + remain + " tentativi.";
+        if (input) { input.value = ""; input.focus(); }
+      });
       updateHelp();
-      /* Il tempo di gara si ferma: da qui in poi conta finalElapsedMs. */
-      later(function () { if (ctx.freezeTimer) ctx.freezeTimer(); }, 60);
+      freezeNow();
+      fitReveal();
+      later(function () {
+        fitReveal();
+        var input = rv.querySelector("#pz-guess");
+        if (input && input.focus) input.focus();
+      }, 80);
+    }
+
+    function showReveal(animate) {
+      table.classList.add("is-complete");
+      els["pz-final"].classList.toggle("is-instant", !animate);
+      els["pz-tray-label"].classList.add("hidden");
+      var rv = els["pz-reveal"];
+      rv.classList.remove("hidden");
+      rv.innerHTML =
+        '<p class="pz-reveal-kicker">' + (state.stella ? "Stella presa! ⭐" : "Puzzle completato") + "</p>" +
+        '<h3 class="pz-reveal-title">' + escapeText(img.titolo) + "</h3>" +
+        (img.titoloOriginale && img.titoloOriginale !== img.titolo
+          ? '<p class="pz-reveal-original">' + escapeText(img.titoloOriginale) + "</p>" : "") +
+        '<p class="pz-reveal-meta">' + escapeText([img.tipo, img.anno, img.piattaforma ? "su " + img.piattaforma : ""].filter(Boolean).join(" · ")) + "</p>" +
+        '<p class="pz-reveal-stats">' + timeLine() +
+          (state.stella ? " · <strong>⭐ Stella</strong>" : " · senza stella") + "</p>" +
+        '<button type="button" class="btn btn-primary" id="pz-done">Vedi il risultato</button>';
+      bindDone();
+      updateHelp();
+      freezeNow();
+      fitReveal();
     }
 
     /* ——— Aggancio / aiuto: animazione verso il posto ——— */
@@ -579,7 +790,8 @@
         pieceEls[p.id].style.zIndex = String(10 + p.z);
       }
       if (result.event === "complete") {
-        later(function () { showReveal(!reduceMotion); }, reduceMotion ? 0 : 450);
+        if (ctx.freezeTimer) ctx.freezeTimer();
+        later(function () { showGuess(!reduceMotion); }, reduceMotion ? 0 : 450);
       }
       if (okText) say("ok", okText);
       paintCount();
@@ -739,8 +951,10 @@
       paintCount();
       updateHelp();
       paintMessage();
-      if (state.complete) {
+      if (state.complete && state.titleResolved) {
         showReveal(false);
+      } else if (state.complete) {
+        showGuess(false);
       } else if (!restored && !reduceMotion) {
         intro();
       } else if (!restored) {
@@ -787,6 +1001,10 @@
     isComplete: isComplete,
     tempoEffettivoMs: tempoEffettivoMs,
     scoreFromState: scoreFromState,
+    normalizeTitle: normalizeTitle,
+    titlesMatch: titlesMatch,
+    acceptedTitles: acceptedTitles,
+    guessTitle: guessTitle,
     mount: mount
   };
 })(typeof window !== "undefined" ? window : globalThis);

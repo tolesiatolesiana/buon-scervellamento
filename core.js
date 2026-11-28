@@ -21,8 +21,8 @@
     parole_e_tempo:
       "Classifica: prima le parole indovinate (con almeno 3 su 5 superi il turno), a parità vince il tempo netto più breve.",
     puzzle:
-      "Classifica: prima chi completa il puzzle, poi il tempo effettivo più basso = tempo netto + 60 secondi per ogni aiuto usato. " +
-      "A parità, meno aiuti; poi chi ha finito prima."
+      "Classifica: prima chi ha la stella ⭐ (titolo indovinato), poi il tempo effettivo più basso = tempo netto + 60 secondi per ogni aiuto usato. " +
+      "Si entra in classifica solo completando il puzzle (i non completati restano in fondo). A parità di stella e tempo, meno aiuti; poi chi ha inviato prima."
   };
 
   function gameStateKey(gameId) {
@@ -184,10 +184,11 @@
       /* Ordinabile con un solo numero: prima le parole, poi il tempo (meno secondi = più punti). */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
     } else if (mode === "puzzle") {
-      /* Più veloce = più punti, sul tempo effettivo (netto + penalità degli aiuti). */
+      /* Stella vale di più del tempo; il tempo è quello effettivo (netto + penalità aiuti). */
       var eff = Number(input && input.tempoEffettivoMs);
       var secEff = Math.floor((isFinite(eff) && eff >= 0 ? eff : elapsedMs) / 1000);
-      punteggio = Math.max(0, 10000 - secEff);
+      var star = input && (input.stella === true || input.stella === "sì" || input.stella === "si" || input.stella === 1);
+      punteggio = (star ? 100000 : 0) + Math.max(0, 10000 - secEff);
     } else {
       punteggio = Math.max(0, 10000 - secondi);
     }
@@ -524,15 +525,18 @@
 
   /**
    * Classifica: prima parole indovinate (desc), poi tempo netto (asc),
-   * poi chi ha inviato prima. Per il Puzzle: completato, tempo effettivo, aiuti, invio.
+   * poi chi ha inviato prima. Per il Puzzle: completato, stella, tempo effettivo, aiuti, invio.
    * Usata dai test e rispecchiata in Code.gs.
    */
   function compareRanking(a, b) {
-    /* Puzzle: completato (sì prima), tempo effettivo (netto + penalità aiuti) asc, meno aiuti, chi ha finito prima. */
+    /* Puzzle: completato (sì prima), stella ⭐, tempo effettivo (netto + penalità aiuti) asc, meno aiuti, invio. */
     if (a.tempoEffettivoMs != null && b.tempoEffettivoMs != null) {
       var ca = a.completato === false ? 0 : 1;
       var cb = b.completato === false ? 0 : 1;
       if (ca !== cb) return cb - ca;
+      var sa = (a.stella === true || a.stella === "sì" || a.stella === "si" || a.stella === 1) ? 1 : 0;
+      var sb = (b.stella === true || b.stella === "sì" || b.stella === "si" || b.stella === 1) ? 1 : 0;
+      if (sa !== sb) return sb - sa;
       var ea = Number(a.tempoEffettivoMs) || 0;
       var eb = Number(b.tempoEffettivoMs) || 0;
       if (ea !== eb) return ea - eb;

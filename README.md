@@ -54,7 +54,7 @@ Quando la pubblicheremo, basterà caricare questa cartella su GitHub Pages, Netl
 6. Ricarica il sito e tocca **Sincronizza ora** se hai già dei risultati in coda.
 
 Colonne del foglio *Risultati*:  
-`Timestamp, Giocatrice, GiocoID, TitoloGioco, Tipo, RisposteEsatte, TotaleDomande, TempoMs, TempoFormattato, Punteggio, StatoInvio, ParoleIndovinate, Superato, SetAssegnato, AiutiUsati, Errori, PezziSistemati, Completato, TempoEffettivoMs, ImmagineAssegnata`.
+`Timestamp, Giocatrice, GiocoID, TitoloGioco, Tipo, RisposteEsatte, TotaleDomande, TempoMs, TempoFormattato, Punteggio, StatoInvio, ParoleIndovinate, Superato, SetAssegnato, AiutiUsati, Errori, PezziSistemati, Completato, TempoEffettivoMs, ImmagineAssegnata, Stella`.
 
 Se avevi già creato il foglio con una versione precedente, cancella le schede *Risultati*, *Classifica* e *ClassificaGiochi* e rilancia `setupFoglio` (le intestazioni sono cambiate).
 
@@ -95,11 +95,11 @@ Apre sabato 5 dicembre alle 9:00 e chiude domenica 6 dicembre alle 23:00 (Europe
 - L'immagine si **frantuma in 30 pezzi** (griglia 6 × 5, forme a incastro tipo jigsaw uguali per tutte) che si sparpagliano nel vassoio sotto il riquadro tratteggiato. Animazione di frantumazione all'avvio (disattivata con *prefers-reduced-motion*).
 - Pezzi **magnetici**: si trascinano con dito o mouse (pointer events; i pezzi bloccano lo scorrimento della pagina solo mentre li trascini). Vicino al loro posto (raggio 0,6 × il lato corto del pezzo) si agganciano e restano fissati. **↻ Riordina** rimette in ordine i pezzi ancora da sistemare nel vassoio.
 - **AIUTO**: sistema da solo un pezzo (preferisce uno confinante con pezzi già a posto). Il **primo aiuto si accende dopo 3 minuti di tempo netto**, poi **si ricarica per 5 minuti di tempo netto** (in pausa si ferma), **al massimo 5 aiuti**. Il numero di aiuti usati è conteggiato.
-- **Classifica**: prima chi **completa** il puzzle, poi il **tempo effettivo** = tempo netto + **60 secondi per ogni aiuto usato**; a parità, meno aiuti; poi chi ha inviato per primo. Punteggio mostrato: `max(0, 10.000 − secondi effettivi)` (la classifica usa il tempo effettivo, non il punteggio).
+- **Classifica**: prima chi ha la **stella ⭐** (titolo indovinato), poi il **tempo effettivo** = tempo netto + **60 secondi per ogni aiuto usato**; a parità, meno aiuti; poi chi ha inviato per primo. Chi non completa il puzzle resta in fondo. Francesca ha chiesto che in classifica contino «il tempo e la stella»: il tempo usato è quello effettivo, con la penalità degli aiuti (gli aiuti restano visibili). Punteggio mostrato: `(stella ? 100.000 : 0) + max(0, 10.000 − secondi effettivi)` (la classifica usa stella e tempo effettivo, non il punteggio).
 - **Pausa**: pezzi e riquadro si offuscano e il tempo (e la ricarica dell'aiuto) si fermano.
-- **Salvataggio**: posizione di ogni pezzo, pezzi sistemati, aiuti, ricarica e tempo netto sono salvati in localStorage a ogni mossa: si riprende anche giorni dopo, finché la puntata è aperta.
-- A puzzle finito compare il **titolo del film o della serie** come rivelazione, poi il risultato (con l'immagine e la piattaforma).
-- Nel foglio Google arrivano: pezzi sistemati, completato sì/no, tempo netto, tempo effettivo, aiuti usati, immagine assegnata. Parametri modificabili in `config.js` (`PUZZLE_REGOLE`): `firstHelpAfterSec`, `helpCooldownSec`, `helpMax`, `helpPenaltySec`.
+- **Salvataggio**: posizione di ogni pezzo, pezzi sistemati, aiuti, tentativi sul titolo, ricarica e tempo netto sono salvati in localStorage a ogni mossa: si riprende anche giorni dopo, finché la puntata è aperta — anche a metà della domanda sul titolo, con i tentativi già usati. Dopo l'invio del risultato non si può rigiocare per rifarsi.
+- A puzzle ricomposto il cronometro si ferma: **non si rivela il titolo**, ma un **indizio** (campo `indizio` in `config.js`) e la domanda «Di che drama si tratta?». Hai **3 tentativi** (`guessMax`). Il confronto è tollerante (maiuscole, accenti, punteggiatura, articoli, piccoli refusi) e accetta i titoli in `titoliAccettati` più il titolo ufficiale e quello originale. Il tempo per indovinare **non conta**. Dopo la risposta (giusta o tentativi finiti) compaiono titolo, anno, piattaforma e la scheda risultato con stella sì/no.
+- Nel foglio Google arrivano: pezzi sistemati, completato sì/no, tempo netto, tempo effettivo, aiuti usati, immagine assegnata, stella sì/no. Parametri modificabili in `config.js` (`PUZZLE_REGOLE`): `firstHelpAfterSec`, `helpCooldownSec`, `helpMax`, `helpPenaltySec`, `guessMax`.
 
 ### Le 3 immagini (uso per gioco privato del forum)
 
@@ -136,4 +136,4 @@ piattaforma_asia/
 node tests/verify.mjs
 ```
 
-Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 19:00, 21:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory, Impiccato e Puzzle (rotazione immagini, aggancio magnetico, aiuto, pausa/ripresa, salvataggio, classifica), la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.
+Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 19:00, 21:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory, Impiccato e Puzzle (rotazione immagini, aggancio magnetico, aiuto, indizio e titolo, stella, pausa/ripresa, salvataggio, classifica), la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.

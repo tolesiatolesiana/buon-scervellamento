@@ -147,15 +147,18 @@
       html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
       if (official) {
         html += '<p class="meta">Hai già giocato: ' + (official.pezziSistemati != null
-          ? "puzzle completato · tempo effettivo " + (official.tempoEffettivoFormattato || Core.formatTempo(official.tempoMs)) +
+          ? (official.stella ? "⭐ stella · " : "senza stella · ") +
+            "tempo effettivo " + (official.tempoEffettivoFormattato || Core.formatTempo(official.tempoMs)) +
             " · " + (official.aiutiUsati || 0) + (official.aiutiUsati === 1 ? " aiuto" : " aiuti")
           : official.paroleIndovinate != null
           ? official.paroleIndovinate + "/" + official.totaleDomande + " parole · " +
             (official.superato ? "turno superato" : "turno non superato") + " · " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
       } else if (inProgress) {
-        html += '<p class="meta">Partita in pausa · tempo netto ' +
-          Core.formatTempo((session.timer && session.timer.elapsedMs) || 0) + "</p>";
+        var waitingTitle = session.engineState && session.engineState.complete && !session.engineState.titleResolved;
+        html += '<p class="meta">' + (waitingTitle
+          ? "Puzzle ricomposto: manca solo di indovinare il titolo"
+          : "Partita in pausa · tempo netto " + Core.formatTempo((session.timer && session.timer.elapsedMs) || 0)) + "</p>";
       }
       html += '<div class="game-card-actions">';
       if (status === "open" || status === "preview") {
@@ -337,13 +340,25 @@
     $("btn-resume-overlay").addEventListener("click", function () { setPaused(false); });
 
     var shouldPromptResume = !!(session && session.engineState && !session.completed);
+    if (session && session.engineState && session.engineState.complete && state.timer) {
+      state.timer.stop();
+    }
     state.mounted = engine.mount($("board"), {
       game: game,
       playerName: playerName(),
       savedState: session,
       getElapsedMs: function () { return state.timer.getElapsedMs(); },
       /* Il Puzzle ferma il cronometro a puzzle finito, prima di mostrare il risultato. */
-      freezeTimer: function () { if (state.timer && state.timer.isRunning()) state.timer.pause(); },
+      freezeTimer: function () {
+        if (!state.timer) return;
+        if (state.timer.isRunning()) state.timer.pause();
+        if (!state.timer.isStopped()) state.timer.stop();
+        var pauseBtn = $("btn-pause");
+        var resumeBtn = $("btn-resume-inline");
+        if (pauseBtn) pauseBtn.classList.add("hidden");
+        if (resumeBtn) resumeBtn.classList.add("hidden");
+        if (state.mounted) persistSession();
+      },
       onProgress: function () { persistSession(); },
       onComplete: onGameComplete
     });
@@ -373,21 +388,25 @@
   }
 
   function setPaused(paused, reason) {
-    if (!state.timer || state.timer.isStopped()) return;
+    if (!state.timer) return;
+    var frozen = state.timer.isStopped();
     var wrap = $("board-wrap");
     var pauseBtn = $("btn-pause");
     var resumeBtn = $("btn-resume-inline");
     if (paused) {
-      state.timer.pause();
+      if (!frozen) state.timer.pause();
       if (wrap) wrap.classList.add("is-paused");
       if (pauseBtn) pauseBtn.classList.add("hidden");
       if (resumeBtn) resumeBtn.classList.remove("hidden");
       persistSession({ paused: true, reason: reason || "manual" });
     } else {
       hideResumeModal();
-      state.timer.resume();
+      if (!frozen) state.timer.resume();
       if (wrap) wrap.classList.remove("is-paused");
-      if (pauseBtn) pauseBtn.classList.remove("hidden");
+      if (pauseBtn) {
+        if (frozen) pauseBtn.classList.add("hidden");
+        else pauseBtn.classList.remove("hidden");
+      }
       if (resumeBtn) resumeBtn.classList.add("hidden");
       persistSession({ paused: false });
     }
@@ -397,9 +416,15 @@
     var modal = $("modal-riprendi");
     var text = $("resume-text");
     var elapsed = (session && session.timer && session.timer.elapsedMs) || 0;
-    text.textContent = "Hai una partita in corso a «" + game.title +
-      "». Tempo netto finora: " + Core.formatTempo(elapsed) +
-      ". Il cronometro riparte solo quando sei pronta.";
+    if (session && session.engineState && session.engineState.complete) {
+      text.textContent = "Hai ricomposto il puzzle di «" + game.title +
+        "». Tempo netto: " + Core.formatTempo(elapsed) +
+        ". Manca solo di indovinare il titolo: il cronometro resta fermo.";
+    } else {
+      text.textContent = "Hai una partita in corso a «" + game.title +
+        "». Tempo netto finora: " + Core.formatTempo(elapsed) +
+        ". Il cronometro riparte solo quando sei pronta.";
+    }
     modal.hidden = false;
   }
 
@@ -464,6 +489,8 @@
       result.immaginePiattaforma = score.piattaformaRivelata;
       result.immagineAnno = score.annoRivelato;
       result.immagineFile = score.fileRivelato;
+      result.stella = !!score.stella;
+      result.tentativiTitolo = score.tentativiTitolo || 0;
     }
 
     var official = Core.saveOfficialResult(storage, result);
@@ -520,12 +547,15 @@
           (result.immagineTitolo
             ? '<div class="puzzle-reveal">' +
                 (result.immagineFile ? '<img src="' + escapeHtml(result.immagineFile) + '" alt="Il puzzle completato" loading="lazy">' : "") +
+                '<p class="result-verdict ' + (result.stella ? "is-pass" : "is-fail") + '">' +
+                  (result.stella ? "Stella presa! ⭐" : "Nessuna stella: il titolo non è stato indovinato.") + "</p>" +
                 '<p class="puzzle-reveal-title">Il puzzle era: <strong>' + escapeHtml(result.immagineTitolo) + "</strong></p>" +
                 '<p class="puzzle-reveal-meta">' + escapeHtml([result.immagineAnno, result.immaginePiattaforma ? "su " + result.immaginePiattaforma : ""].filter(Boolean).join(" · ")) + "</p>" +
               "</div>"
             : "") +
           (result.pezziSistemati != null
             ? '<div class="result-grid">' +
+                '<div><span class="k">Stella</span><span class="v">' + (result.stella ? "⭐ Sì" : "No") + "</span></div>" +
                 '<div><span class="k">Pezzi sistemati</span><span class="v">' + result.pezziSistemati + " / " + result.totaleDomande + "</span></div>" +
                 '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
                 '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +

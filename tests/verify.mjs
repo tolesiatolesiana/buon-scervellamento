@@ -445,9 +445,10 @@ async function testLogic() {
   expect("3 immagini a rotazione", Array.isArray(pImgs) && pImgs.length === 3);
   const piattaforme = pImgs.map(function (i) { return i.piattaforma; }).sort().join("|");
   expect("una Netflix, una Viki, una Prime Video", piattaforme === "Netflix|Prime Video|Viki", piattaforme);
+  expect("ogni immagine ha un indizio in italiano e titoli alternativi", pImgs.every(function (i) { return i.indizio && !new RegExp(i.titolo, "i").test(i.indizio) && Array.isArray(i.titoliAccettati) && i.titoliAccettati.length >= 3; }));
   expect("titolo, anno 2024–2026, tipo e fonti https per ogni immagine", pImgs.every(function (i) { return i.titolo && i.anno >= 2024 && i.anno <= 2026 && i.tipo && /^https:\/\//.test(i.fonteDisponibilita) && /^https:\/\//.test(i.fonteImmagine); }));
   expect("file immagine esistenti in assets/puzzle/ (webp ben risoluti)", pImgs.every(function (i) { const f = path.join(ROOT, i.file); return /^assets\/puzzle\/.+\.webp$/.test(i.file) && fs.existsSync(f) && fs.statSync(f).size > 20000; }));
-  expect("regole: 6×5 = 30 pezzi, aiuto dopo 3 min, ricarica 5 min, max 5, penalità 60 s", gPz.data.cols === 6 && gPz.data.rows === 5 && gPz.data.firstHelpAfterSec === 180 && gPz.data.helpCooldownSec === 300 && gPz.data.helpMax === 5 && gPz.data.helpPenaltySec === 60);
+  expect("regole: 6×5 = 30 pezzi, aiuto dopo 3 min, ricarica 5 min, max 5, penalità 60 s, 3 tentativi sul titolo", gPz.data.cols === 6 && gPz.data.rows === 5 && gPz.data.firstHelpAfterSec === 180 && gPz.data.helpCooldownSec === 300 && gPz.data.helpMax === 5 && gPz.data.helpPenaltySec === 60 && gPz.data.guessMax === 3);
 
   /* Rotazione stabile per nickname */
   const imgIdx = ["Francesca", "  francesca ", "FRANCESCA", "Francèsca"].map(function (n) { return Core.assignSetIndex(n, 3, gPz.data.imageOverrides); });
@@ -550,11 +551,51 @@ async function testLogic() {
   expect("ripreso dopo il salvataggio: ricarica ancora a 100 s con tempo netto 400 s", pz.helpStatus(svLoaded, 400000).cooldownLeftMs === 100000);
   expect("la ripresa continua da dove eri (stesso numero di pezzi sistemati)", svLoaded.pieces.filter(function (p) { return p.placed; }).length === 8);
 
+
+  /* Indizio e titolo: stella, refusi, alternative, tentativi, ripresa */
+  const img0 = pImgs[pFull.imageIndex];
+  expect("a puzzle appena completato il titolo non è ancora risolto e non c'è stella", pFull.complete === true && pFull.titleResolved === false && pFull.stella === false && pFull.guessUsed === 0);
+  expect("indizio presente e non contiene il titolo", img0.indizio && img0.indizio.indexOf(img0.titolo) === -1);
+  expect("titolo ufficiale accettato (maiuscole, spazi, accenti, punteggiatura, articoli)", pz.titlesMatch("  WHEN  life gives you tangerines! ", pz.acceptedTitles(pImgs[0])) && pz.titlesMatch("The Moon River", pz.acceptedTitles(pImgs[1])) && pz.titlesMatch("il Broken Rage", pz.acceptedTitles(pImgs[2])));
+  expect("titolo italiano / originale / romanizzato accettati", pz.titlesMatch("Quando la vita ti dà mandarini", pz.acceptedTitles(pImgs[0])) && pz.titlesMatch("폭싹 속았수다", pz.acceptedTitles(pImgs[0])) && pz.titlesMatch("Pokssak sog-atsuda", pz.acceptedTitles(pImgs[0])) && pz.titlesMatch("이강에는 달이 흐른다", pz.acceptedTitles(pImgs[1])) && pz.titlesMatch("The Moon Flows Through the River", pz.acceptedTitles(pImgs[1])) && pz.titlesMatch("Fiume di Luna", pz.acceptedTitles(pImgs[1])) && pz.titlesMatch("Rabbia infranta", pz.acceptedTitles(pImgs[2])) && pz.titlesMatch("ブロークン・レイジ", pz.acceptedTitles(pImgs[2])));
+  expect("piccoli refusi accettati (distanza di edit)", pz.titlesMatch("When Life Gives You Tangerine", pz.acceptedTitles(pImgs[0])) && pz.titlesMatch("Moon Riber", pz.acceptedTitles(pImgs[1])) && pz.titlesMatch("Broken Ragee", pz.acceptedTitles(pImgs[2])) && pz.titlesMatch("Quando la vita ti da mandarini", pz.acceptedTitles(pImgs[0])));
+  expect("risposte troppo vaghe o sbagliate rifiutate", !pz.titlesMatch("Moon", pz.acceptedTitles(pImgs[1])) && !pz.titlesMatch("Tangerines", pz.acceptedTitles(pImgs[0])) && !pz.titlesMatch("Kitano", pz.acceptedTitles(pImgs[2])) && !pz.titlesMatch("Squid Game", pz.acceptedTitles(pImgs[0])) && !pz.titlesMatch("", pz.acceptedTitles(pImgs[0])));
+  const gStar = pz.guessTitle(pFull, "when life gives you tangerine", gPz.data);
+  expect("risposta giusta (con refuso) → stella, titolo risolto, 1 tentativo", gStar.event === "star" && gStar.state.stella === true && gStar.state.titleResolved === true && gStar.state.guessUsed === 1 && gStar.state.finalElapsedMs === pFull.finalElapsedMs);
+  expect("dopo la stella non si ritenta", pz.guessTitle(gStar.state, "altro", gPz.data).event === "ignored");
+  const scStar = pz.scoreFromState(gStar.state, gPz, 9e9);
+  expect("punteggio con stella = 100.000 + max(0, 10.000 − secondi effettivi)", scStar.stella === true && scStar.punteggio === 100000 + (10000 - Math.floor((600029) / 1000)) && scStar.tentativiTitolo === 1);
+  let gMiss = pFull;
+  const wrongs = ["Squid Game", "Parasite", "Oldboy"];
+  let lastG;
+  wrongs.forEach(function (w, i) {
+    lastG = pz.guessTitle(gMiss, w, gPz.data);
+    gMiss = lastG.state;
+    if (i < 2) expect("tentativo sbagliato " + (i + 1) + " non risolve ancora", lastG.event === "miss" && lastG.remaining === 2 - i && gMiss.stella === false && gMiss.titleResolved === false);
+  });
+  expect("al 3° tentativo sbagliato: tentativi finiti, niente stella, titolo rivelabile", lastG.event === "giveup" && gMiss.titleResolved === true && gMiss.stella === false && gMiss.guessUsed === 3);
+  expect("vuoto o puzzle non finito: tentativo ignorato", pz.guessTitle(pFull, "   ", gPz.data).event === "ignored" && pz.guessTitle(pz.createState(gPz.data, { playerName: "Francesca" }), "Moon River", gPz.data).event === "ignored");
+
+  /* Ripresa a metà della domanda sul titolo (giorni dopo), stessi tentativi, non si può rifare dopo l'invio */
+  let mid = pz.guessTitle(pFull, "Non lo so", gPz.data).state;
+  const midStore = memoryStorage();
+  Core.saveGameSession(midStore, gPz.id, { gameId: gPz.id, timer: { elapsedMs: mid.finalElapsedMs, running: false, stopped: true }, engineState: mid, completed: false, paused: true });
+  const midLoaded = Core.loadGameSession(midStore, gPz.id);
+  expect("ripresa sulla domanda: 1 tentativo già usato, titolo non rivelato", midLoaded.completed === false && midLoaded.engineState.complete === true && midLoaded.engineState.titleResolved === false && midLoaded.engineState.guessUsed === 1 && midLoaded.engineState.stella === false);
+  const midResume = pz.guessTitle(midLoaded.engineState, "Quando la vita ti dà mandarini", gPz.data);
+  expect("ripresa: al 2° tentativo si può ancora prendere la stella", midResume.event === "star" && midResume.state.stella === true && midResume.state.guessUsed === 2);
+  const doneStore = memoryStorage();
+  const officialScore = pz.scoreFromState(midResume.state, gPz, midResume.state.finalElapsedMs);
+  Core.saveGameSession(doneStore, gPz.id, { gameId: gPz.id, timer: { elapsedMs: midResume.state.finalElapsedMs, stopped: true }, engineState: midResume.state, completed: true, paused: true });
+  Core.saveOfficialResult(doneStore, { gameId: gPz.id, playerName: "Francesca", pezziSistemati: 30, completato: true, stella: true, tempoMs: midResume.state.finalElapsedMs });
+  const again = Core.saveOfficialResult(doneStore, { gameId: gPz.id, playerName: "Francesca", pezziSistemati: 30, completato: true, stella: false, tempoMs: 1 });
+  expect("dopo l'invio ufficiale non si può rifare per rifarsi", again.alreadySubmitted === true && again.result.stella === true && Core.loadGameSession(doneStore, gPz.id).completed === true);
+
   /* Punteggio e classifica */
   const sc = pz.scoreFromState(Object.assign({}, pFull, { helpUsed: 2 }), gPz, 9e9);
   expect("punteggio: tempo netto congelato, tempo effettivo = netto + 60 s per aiuto", sc.completato === true && sc.pezziSistemati === 30 && sc.elapsedMs === 600029 && sc.aiutiUsati === 2 && sc.tempoEffettivoMs === 600029 + 120000 && sc.penalitaMs === 120000 && sc.scoringMode === "puzzle");
-  expect("punteggio puzzle = max(0, 10.000 − secondi effettivi) e formula leggibile", sc.punteggio === 10000 - Math.floor((600029 + 120000) / 1000) && /tempo effettivo/.test(sc.formula) && /60 secondi/.test(sc.formula));
-  expect("rivelazione: titolo, piattaforma e anno dell'immagine assegnata", sc.titoloRivelato === pImgs[pFull.imageIndex].titolo && sc.piattaformaRivelata === pImgs[pFull.imageIndex].piattaforma && sc.immagineAssegnata === pFull.imageIndex + 1);
+  expect("punteggio senza stella = max(0, 10.000 − secondi effettivi) e formula con stella e tempo effettivo", sc.stella === false && sc.punteggio === 10000 - Math.floor((600029 + 120000) / 1000) && /stella/.test(sc.formula) && /tempo effettivo/.test(sc.formula) && /60 secondi/.test(sc.formula));
+  expect("metadati: titolo, piattaforma e anno dell'immagine assegnata (rivelati solo a risposta data)", sc.titoloRivelato === pImgs[pFull.imageIndex].titolo && sc.piattaformaRivelata === pImgs[pFull.imageIndex].piattaforma && sc.immagineAssegnata === pFull.imageIndex + 1);
   const puzBoard = Core.rankResults([
     { playerName: "A", tempoEffettivoMs: 600000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:00:00Z" },
     { playerName: "B", tempoEffettivoMs: 580000, aiutiUsati: 3, completato: true, timestamp: "2026-12-05T10:05:00Z" },
@@ -563,7 +604,14 @@ async function testLogic() {
     { playerName: "E", tempoEffettivoMs: 700000, aiutiUsati: 1, completato: true, timestamp: "2026-12-05T10:20:00Z" },
     { playerName: "F", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:02:00Z" }
   ]);
-  expect("classifica puzzle: completato, tempo effettivo, meno aiuti, chi ha finito prima; i non completati in fondo", puzBoard.map(function (r) { return r.playerName; }).join("") === "FCBAED", puzBoard.map(function (r) { return r.playerName; }).join(""));
+  expect("classifica puzzle senza stelle: completato, tempo effettivo, meno aiuti, chi ha finito prima; i non completati in fondo", puzBoard.map(function (r) { return r.playerName; }).join("") === "FCBAED", puzBoard.map(function (r) { return r.playerName; }).join(""));
+  const starBoard = Core.rankResults([
+    { playerName: "LentaStella", tempoEffettivoMs: 800000, aiutiUsati: 2, completato: true, stella: true, timestamp: "3" },
+    { playerName: "VeloceNo", tempoEffettivoMs: 100000, aiutiUsati: 0, completato: true, stella: false, timestamp: "2" },
+    { playerName: "VeloceStella", tempoEffettivoMs: 400000, aiutiUsati: 1, completato: true, stella: true, timestamp: "4" },
+    { playerName: "Incompleta", tempoEffettivoMs: 50000, aiutiUsati: 0, completato: false, stella: false, timestamp: "1" }
+  ]);
+  expect("classifica puzzle: prima la stella, poi il tempo; i non completati in fondo", starBoard.map(function (r) { return r.playerName; }).join(",") === "VeloceStella,LentaStella,VeloceNo,Incompleta", starBoard.map(function (r) { return r.playerName; }).join(","));
   expect("classifica puzzle: 3 aiuti con netto 300 s (effettivo 480 s) battono 0 aiuti con netto 500 s; con netto 400 s (effettivo 580 s) perdono", (function () {
     const b = Core.rankResults([
       { playerName: "X", tempoEffettivoMs: 500000, aiutiUsati: 0, completato: true, timestamp: "1" },
@@ -657,30 +705,31 @@ function testSheetsScript() {
   expect("pari merito: inserimento ok", tieA.ok === true);
   expect("pari merito su parole e tempo: prima chi ha inviato prima", sheets.Classifica.grid[1][1] === "Fra" && sheets.Classifica.grid[2][1] === "Cleo");
 
-  /* Puzzle: colonne dedicate e ordine completato → tempo effettivo → aiuti → invio */
-  ["PezziSistemati", "Completato", "TempoEffettivoMs", "ImmagineAssegnata"].forEach(function (col) {
+  /* Puzzle: colonne dedicate e ordine completato → stella → tempo effettivo → aiuti → invio */
+  ["PezziSistemati", "Completato", "TempoEffettivoMs", "ImmagineAssegnata", "Stella"].forEach(function (col) {
     expect("Risultati ha la colonna puzzle " + col, H.indexOf(col) !== -1);
   });
   const pbase = { gameId: "2026-12-05-normale", titoloGioco: "Puzzle", tipo: "normale", totaleDomande: 30, scoringMode: "puzzle", puzzle: true };
   [
-    ["Pia", 30, true, 600000, 720000, 2, 1, "2026-12-05T10:00:00+01:00"],
-    ["Quinn", 30, true, 700000, 700000, 0, 2, "2026-12-05T11:00:00+01:00"],
-    ["Rosa", 30, true, 500000, 800000, 5, 3, "2026-12-06T09:00:00+01:00"],
-    ["Sara", 12, false, 90000, 90000, 0, 1, "2026-12-05T09:30:00+01:00"],
-    ["Tina", 30, true, 640000, 700000, 1, 2, "2026-12-05T12:00:00+01:00"]
+    ["Pia", 30, true, 600000, 720000, 2, 1, true, "2026-12-05T10:00:00+01:00"],
+    ["Quinn", 30, true, 700000, 700000, 0, 2, false, "2026-12-05T11:00:00+01:00"],
+    ["Rosa", 30, true, 500000, 800000, 5, 3, false, "2026-12-06T09:00:00+01:00"],
+    ["Sara", 12, false, 90000, 90000, 0, 1, false, "2026-12-05T09:30:00+01:00"],
+    ["Tina", 30, true, 640000, 700000, 1, 2, true, "2026-12-05T12:00:00+01:00"]
   ].forEach(function (r) {
-    const res = post(Object.assign({}, pbase, { playerName: r[0], pezziSistemati: r[1], risposteEsatte: r[1], completato: r[2], tempoMs: r[3], tempoEffettivoMs: r[4], aiutiUsati: r[5], immagineAssegnata: r[6], punteggio: 1, timestamp: r[7] }));
+    const res = post(Object.assign({}, pbase, { playerName: r[0], pezziSistemati: r[1], risposteEsatte: r[1], completato: r[2], tempoMs: r[3], tempoEffettivoMs: r[4], aiutiUsati: r[5], immagineAssegnata: r[6], stella: r[7], punteggio: 1, timestamp: r[8] }));
     expect("doPost puzzle accetta " + r[0], res.ok === true && res.duplicate === false);
   });
   const rPz = sheets.Risultati.grid.filter(function (g) { return g[H.indexOf("GiocoID")] === "2026-12-05-normale"; });
   const piaRow = rPz[0];
-  expect("riga Risultati puzzle: pezzi, completato, tempo effettivo, immagine, aiuti", piaRow[H.indexOf("PezziSistemati")] === 30 && piaRow[H.indexOf("Completato")] === "sì" && piaRow[H.indexOf("TempoEffettivoMs")] === 720000 && piaRow[H.indexOf("ImmagineAssegnata")] === 1 && piaRow[H.indexOf("AiutiUsati")] === 2 && piaRow[H.indexOf("TempoMs")] === 600000);
-  expect("puzzle: Sara non completato", rPz[3][H.indexOf("Completato")] === "no" && rPz[3][H.indexOf("PezziSistemati")] === 12);
+  expect("riga Risultati puzzle: pezzi, completato, tempo effettivo, immagine, aiuti, stella", piaRow[H.indexOf("PezziSistemati")] === 30 && piaRow[H.indexOf("Completato")] === "sì" && piaRow[H.indexOf("TempoEffettivoMs")] === 720000 && piaRow[H.indexOf("ImmagineAssegnata")] === 1 && piaRow[H.indexOf("AiutiUsati")] === 2 && piaRow[H.indexOf("TempoMs")] === 600000 && piaRow[H.indexOf("Stella")] === "sì");
+  expect("puzzle: Sara non completato, senza stella", rPz[3][H.indexOf("Completato")] === "no" && rPz[3][H.indexOf("PezziSistemati")] === 12 && rPz[3][H.indexOf("Stella")] === "no");
+  expect("puzzle: Quinn completata senza stella", rPz[1][H.indexOf("Stella")] === "no" && rPz[1][H.indexOf("Completato")] === "sì");
   expect("puzzle: nessuna parola indovinata né turno superato nelle righe del puzzle", rPz.every(function (g) { return g[H.indexOf("ParoleIndovinate")] === "" && g[H.indexOf("Superato")] === ""; }));
   const cg2 = sheets.ClassificaGiochi;
   const puzRows = cg2.grid.filter(function (g) { return g[0] === "2026-12-05-normale"; });
-  expect("ClassificaGiochi puzzle: completato, tempo effettivo, aiuti, invio", puzRows.map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Quinn,Tina,Pia,Rosa,Sara", puzRows.map(function (g) { return g[2]; }).join(","));
-  expect("ClassificaGiochi puzzle: posizioni e colonne dedicate", puzRows.map(function (g) { return g[1]; }).join() === "1,2,3,4,5" && puzRows[0][hg.indexOf("Completato")] === "sì" && puzRows[4][hg.indexOf("Completato")] === "no" && puzRows[0][hg.indexOf("PezziSistemati")] === 30 && puzRows[0][hg.indexOf("TempoEffettivoFormattato")] === "11:40" && puzRows[2][hg.indexOf("ImmagineAssegnata")] === 1, JSON.stringify(puzRows[0]));
+  expect("ClassificaGiochi puzzle: stella poi tempo effettivo (Tina e Pia con stella prima di Quinn, più veloce ma senza)", puzRows.map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Tina,Pia,Quinn,Rosa,Sara", puzRows.map(function (g) { return g[2]; }).join(","));
+  expect("ClassificaGiochi puzzle: posizioni, stella e colonne dedicate", puzRows.map(function (g) { return g[1]; }).join() === "1,2,3,4,5" && puzRows[0][hg.indexOf("Completato")] === "sì" && puzRows[0][hg.indexOf("Stella")] === "sì" && puzRows[2][hg.indexOf("Stella")] === "no" && puzRows[4][hg.indexOf("Completato")] === "no" && puzRows[0][hg.indexOf("PezziSistemati")] === 30 && puzRows[0][hg.indexOf("TempoEffettivoFormattato")] === "11:40" && puzRows[1][hg.indexOf("ImmagineAssegnata")] === 1, JSON.stringify(puzRows[0]));
   expect("la classifica generale usa il tempo effettivo del puzzle (Quinn 11:40 ≠ netto)", (function () {
     const hc = ctx.INTESTAZIONE_CLASSIFICA;
     const q = sheets.Classifica.grid.filter(function (g) { return g[hc.indexOf("Giocatrice")] === "Quinn"; })[0];
@@ -713,7 +762,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v6", /CACHE_NAME = "scervellamento-v6"/.test(sw));
+  expect("cache del service worker = scervellamento-v7", /CACHE_NAME = "scervellamento-v7"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -799,7 +848,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v6) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v7) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -862,9 +911,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v6 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v7 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v6 network-first. */
+     arriva già sul SW v7 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -882,14 +931,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v6") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v7") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v6 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v7 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -904,7 +953,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v6 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v6") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v7 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v7") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -1471,7 +1520,7 @@ async function testChrome() {
       await ctxB.close();
     }
 
-    /* Puzzle: ripresa «giorni dopo», aiuto, pausa/ricarica, completamento e rivelazione */
+    /* Puzzle: ripresa «giorni dopo», aiuto, pausa, completamento, indizio/titolo e stella */
     async function runPuzzleFinale(name, width, height, shotReveal, shotResult, opts) {
       opts = opts || {};
       const errors = [];
@@ -1530,20 +1579,64 @@ async function testChrome() {
       const last = await page.evaluate(function () { return window.__pz.easy([]); });
       expect(name + ": ultimo pezzo visibile e trascinabile", last >= 0, String(last));
       await pzMouseDrag(page, last, 3, -2, 8);
-      await sleep(400);
-      const rev = await page.evaluate(function () {
-        const rv = document.getElementById("pz-reveal");
-        return { shown: rv && !rv.classList.contains("hidden"), text: rv ? rv.innerText : "", done: !!document.getElementById("pz-done"), complete: document.getElementById("pz-table").classList.contains("is-complete") };
-      });
+      await sleep(500);
+      await page.waitForSelector("#pz-guess", { timeout: 8000 });
       const expTitle = pzImgs[Core.assignSetIndex("Francesca", 3, pzGame.data.imageOverrides)].titolo;
-      expect(name + ": finale — rivelazione con il titolo del film/serie", rev.shown === true && rev.text.indexOf(expTitle) !== -1 && rev.done && rev.complete, JSON.stringify(rev).slice(0, 300));
+      const expHint = pzImgs[Core.assignSetIndex("Francesca", 3, pzGame.data.imageOverrides)].indizio;
+      const guess0 = await page.evaluate(function () {
+        const rv = document.getElementById("pz-reveal");
+        return {
+          shown: rv && !rv.classList.contains("hidden"),
+          text: rv ? rv.innerText : "",
+          body: document.body.innerText,
+          hint: (document.getElementById("pz-hint") || {}).textContent || "",
+          input: !!document.getElementById("pz-guess"),
+          done: !!document.getElementById("pz-done"),
+          complete: document.getElementById("pz-table").classList.contains("is-complete"),
+          timer: document.getElementById("timer-readout").textContent
+        };
+      });
+      expect(name + ": a puzzle finito compare l'indizio e la domanda, non il titolo", guess0.shown && guess0.input && !guess0.done && guess0.complete && guess0.body.indexOf(expTitle) === -1 && guess0.hint.indexOf(expTitle) === -1 && guess0.hint.length > 40 && /Di che drama si tratta/.test(guess0.text), JSON.stringify(guess0).slice(0, 400));
+      expect(name + ": l'indizio mostrato è quello configurato", guess0.hint === expHint, guess0.hint.slice(0, 80));
       await pzScrollToTable(page);
-      await sleep(900);
+      await sleep(400);
       await page.screenshot({ path: shotReveal, fullPage: true });
-      ok(name + ": screenshot rivelazione", path.relative(ROOT, shotReveal));
-      const finalTimer = await page.evaluate(function () { return document.getElementById("timer-readout").textContent; });
+      ok(name + ": screenshot indizio", path.relative(ROOT, shotReveal));
+      const finalTimer = guess0.timer;
       await sleep(1200);
-      expect(name + ": a puzzle finito il cronometro è fermo", await page.evaluate(function () { return document.getElementById("timer-readout").textContent; }) === finalTimer);
+      expect(name + ": a puzzle finito il cronometro è fermo (il tempo per indovinare non conta)", await page.evaluate(function () { return document.getElementById("timer-readout").textContent; }) === finalTimer);
+
+      await page.fill("#pz-guess", "Squid Game");
+      await page.click("#pz-guess-btn");
+      await sleep(200);
+      const miss = await page.evaluate(function () {
+        const s = window.__pz.session("2026-12-05-normale").engineState;
+        return { left: document.getElementById("pz-guess-left").textContent, title: document.body.innerText.indexOf(arguments[0]) !== -1, used: s.guessUsed, resolved: s.titleResolved, stella: s.stella };
+      }, expTitle);
+      expect(name + ": primo tentativo sbagliato — restano 2 prove, titolo ancora nascosto", /2 tentativi/.test(miss.left) && miss.used === 1 && !miss.resolved && !miss.stella && miss.title === false, JSON.stringify(miss));
+
+      /* ripresa a metà domanda: ricarica, stessi tentativi */
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("#btn-riprendi", { state: "visible", timeout: 8000 });
+      await page.click("#btn-riprendi");
+      await page.waitForSelector("#pz-guess", { timeout: 8000 });
+      await page.evaluate(PZ_HELPERS);
+      const mid = await page.evaluate(function (title) {
+        const s = window.__pz.session("2026-12-05-normale").engineState;
+        return { used: s.guessUsed, resolved: s.titleResolved, input: !!document.getElementById("pz-guess"), bodyHasTitle: document.body.innerText.indexOf(title) !== -1, left: document.getElementById("pz-guess-left").textContent, timer: document.getElementById("timer-readout").textContent };
+      }, expTitle);
+      expect(name + ": ripresa sulla domanda — 1 tentativo già usato, titolo ancora nascosto", mid.used === 1 && mid.resolved === false && mid.input && mid.bodyHasTitle === false && /2 tentativi/.test(mid.left), JSON.stringify(mid));
+      expect(name + ": ripresa sulla domanda — il cronometro resta fermo", mid.timer === finalTimer, mid.timer);
+
+      await page.fill("#pz-guess", "When Life Gives You Tangerine");
+      await page.click("#pz-guess-btn");
+      await sleep(400);
+      const star = await page.evaluate(function () {
+        const s = window.__pz.session("2026-12-05-normale").engineState;
+        const rv = document.getElementById("pz-reveal");
+        return { stella: s.stella, resolved: s.titleResolved, used: s.guessUsed, text: rv ? rv.innerText : "", done: !!document.getElementById("pz-done") };
+      });
+      expect(name + ": refuso del titolo accettato — stella e rivelazione di titolo, anno e piattaforma", star.stella === true && star.resolved === true && star.used === 2 && star.done && star.text.indexOf(expTitle) !== -1 && /2025/.test(star.text) && /Netflix/.test(star.text) && /Stella presa/.test(star.text), JSON.stringify(star).slice(0, 400));
       await page.click("#pz-done");
       await page.waitForSelector(".result-card", { timeout: 8000 });
       await sleep(300);
@@ -1552,13 +1645,28 @@ async function testChrome() {
         return { r: list[0], text: document.querySelector(".result-card").innerText, imgOk: (function () { const i = document.querySelector(".puzzle-reveal img"); return !!i && (i.complete ? i.naturalWidth > 0 : true); })(), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
       });
       const rr = res.r || {};
-      expect(name + ": risultato salvato — completato, 30 pezzi, 1 aiuto, penalità 60 s", rr.completato === true && rr.pezziSistemati === 30 && rr.aiutiUsati === 1 && rr.penalitaMs === 60000 && rr.tempoEffettivoMs === rr.tempoMs + 60000, JSON.stringify(rr).slice(0, 400));
-      expect(name + ": risultato — tempo netto ≥ 200 s (ripreso dal salvataggio)", rr.tempoMs >= 200000, String(rr.tempoMs));
+      expect(name + ": risultato salvato — completato, 30 pezzi, 1 aiuto, penalità 60 s, stella sì", rr.completato === true && rr.pezziSistemati === 30 && rr.aiutiUsati === 1 && rr.penalitaMs === 60000 && rr.tempoEffettivoMs === rr.tempoMs + 60000 && rr.stella === true, JSON.stringify(rr).slice(0, 400));
+      expect(name + ": risultato — tempo netto ≥ 200 s (ripreso dal salvataggio; il tempo dell'indizio non è sommato)", rr.tempoMs >= 200000 && rr.tempoMs < 200000 + 60000, String(rr.tempoMs));
       expect(name + ": risultato — titolo, piattaforma e immagine assegnata", rr.immagineTitolo === expTitle && !!rr.immaginePiattaforma && rr.immagineAssegnata >= 1, JSON.stringify([rr.immagineTitolo, rr.immaginePiattaforma]));
-      expect(name + ": scheda risultato con titolo rivelato, aiuti e tempo effettivo", res.text.indexOf(expTitle) !== -1 && /Aiuti usati/.test(res.text) && /Tempo effettivo/.test(res.text) && /30 \/ 30/.test(res.text));
+      expect(name + ": scheda risultato con stella, titolo rivelato, aiuti e tempo effettivo", res.text.indexOf(expTitle) !== -1 && /Stella presa/.test(res.text) && /⭐/.test(res.text) && /Aiuti usati/.test(res.text) && /Tempo effettivo/.test(res.text) && /30 \/ 30/.test(res.text));
       expect(name + ": scheda risultato senza overflow", res.sw <= res.cw + 1, res.sw + "/" + res.cw);
       await page.screenshot({ path: shotResult, fullPage: true });
       ok(name + ": screenshot risultato", path.relative(ROOT, shotResult));
+
+      /* non si può rifare per cambiare il risultato ufficiale */
+      await page.click("#btn-back-2");
+      await page.waitForSelector("article.game-card", { timeout: 8000 });
+      const home = await page.evaluate(function () {
+        const card = Array.from(document.querySelectorAll("article.game-card")).find(function (c) { return /Puzzle/.test(c.textContent) && /sab 5 dic/.test(c.textContent); });
+        card.querySelector("[data-open]").click();
+        return { text: card.innerText };
+      });
+      await page.waitForSelector(".result-card", { timeout: 8000 });
+      const again = await page.evaluate(function () {
+        const list = JSON.parse(localStorage.getItem("scervellamento_results") || "[]");
+        return { stella: list[0] && list[0].stella, n: list.length, hasGuess: !!document.getElementById("pz-guess"), result: !!document.querySelector(".result-card") };
+      });
+      expect(name + ": riapertura — resta il risultato ufficiale con stella, niente nuova partita", home.text.indexOf("stella") !== -1 && again.stella === true && again.n === 1 && !again.hasGuess && again.result, JSON.stringify({ home: home.text.slice(0, 200), again: again }));
       expect(name + ": zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
       await ctxB.close();
     }
@@ -1623,8 +1731,8 @@ async function testChrome() {
     await runPuzzle("Puzzle mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_mobile.png"), { touch: true });
     await runPuzzle("Puzzle Android 360×740", 360, 740, path.join(ANTEPRIME, "puzzle_android_360.png"), { touch: true, userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" });
     await runPuzzle("Puzzle desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_desktop.png"), {});
-    await runPuzzleFinale("Puzzle finale mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_rivelazione_mobile.png"), path.join(ANTEPRIME, "puzzle_risultato_mobile.png"));
-    await runPuzzleFinale("Puzzle finale desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_rivelazione_desktop.png"), path.join(ANTEPRIME, "puzzle_risultato_desktop.png"));
+    await runPuzzleFinale("Puzzle finale mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_indizio_mobile.png"), path.join(ANTEPRIME, "puzzle_risultato_mobile.png"));
+    await runPuzzleFinale("Puzzle finale desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_indizio_desktop.png"), path.join(ANTEPRIME, "puzzle_risultato_desktop.png"));
     await runPuzzleRotation();
     if (!process.env.PZ_ONLY) await testSwUpgrade(browser, url);
   } finally {

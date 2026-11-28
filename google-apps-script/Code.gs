@@ -5,9 +5,10 @@
  * e ClassificaGiochi (per puntata). Se avevi già creato il foglio con una versione precedente,
  * cancella le schede Risultati/Classifica/ClassificaGiochi e rilancia setupFoglio (le intestazioni sono cambiate).
  *
- * PUZZLE (5–6 dicembre): colonne PezziSistemati, Completato, TempoEffettivoMs, ImmagineAssegnata.
- * Classifica della puntata = completato (sì prima), TEMPO EFFETTIVO più basso
- * (tempo netto + 60 s per ogni aiuto usato), a parità meno aiuti, poi chi ha inviato prima.
+ * PUZZLE (5–6 dicembre): colonne PezziSistemati, Completato, TempoEffettivoMs, ImmagineAssegnata, Stella.
+ * Classifica della puntata = completato (sì prima), STELLA (titolo indovinato),
+ * poi TEMPO EFFETTIVO più basso (tempo netto + 60 s per ogni aiuto usato),
+ * a parità meno aiuti, poi chi ha inviato prima.
  * Le righe del puzzle non contano come «parole indovinate» nella classifica generale;
  * per il tempo totale di una giocatrice si somma il tempo effettivo (con la penalità).
  *
@@ -48,7 +49,8 @@ var INTESTAZIONE_RISULTATI = [
   "PezziSistemati",
   "Completato",
   "TempoEffettivoMs",
-  "ImmagineAssegnata"
+  "ImmagineAssegnata",
+  "Stella"
 ];
 
 // Classifica per giocatrice: prima le parole indovinate (desc), poi il tempo netto totale (asc).
@@ -79,7 +81,8 @@ var INTESTAZIONE_CLASSIFICA_GIOCHI = [
   "PezziSistemati",
   "Completato",
   "TempoEffettivoFormattato",
-  "ImmagineAssegnata"
+  "ImmagineAssegnata",
+  "Stella"
 ];
 
 function setupFoglio() {
@@ -183,7 +186,8 @@ function doPost(e) {
     puzzle ? _numOr_(data.pezziSistemati, data.PezziSistemati) : "",
     puzzle ? _siNo_(data.completato != null ? data.completato : data.Completato) : "",
     puzzle ? _numOr_(data.tempoEffettivoMs, data.TempoEffettivoMs, data.tempoMs, data.TempoMs) : "",
-    puzzle ? _numOr_(data.immagineAssegnata, data.ImmagineAssegnata) : ""
+    puzzle ? _numOr_(data.immagineAssegnata, data.ImmagineAssegnata) : "",
+    puzzle ? _siNo_(data.stella != null ? data.stella : data.Stella) : ""
   ];
   sheet.appendRow(riga);
   aggiornaClassifica();
@@ -225,11 +229,13 @@ function _confrontaClassifica_(a, b) {
 
 /**
  * Ordine di classifica di una singola puntata. Per il Puzzle: completato (sì prima),
- * tempo effettivo (asc), meno aiuti, chi ha inviato per primo. Per gli altri giochi come _confrontaClassifica_.
+ * stella (sì prima), tempo effettivo (asc), meno aiuti, chi ha inviato per primo.
+ * Per gli altri giochi come _confrontaClassifica_.
  */
 function _confrontaPuntata_(a, b) {
   if (a.puzzle && b.puzzle) {
     if (a.completato !== b.completato) return a.completato ? -1 : 1;
+    if (a.stella !== b.stella) return a.stella ? -1 : 1;
     if (a.tempoEffMs !== b.tempoEffMs) return a.tempoEffMs - b.tempoEffMs;
     if (a.aiuti !== b.aiuti) return a.aiuti - b.aiuti;
     return String(a.ts) < String(b.ts) ? -1 : (String(a.ts) > String(b.ts) ? 1 : 0);
@@ -247,6 +253,7 @@ function _leggiRiga_(row) {
     completato: puzzle && String(row[17] || "") === "sì",
     tempoEffMs: puzzle ? Number(row[18] || row[7] || 0) : Number(row[7] || 0),
     immagine: puzzle ? row[19] : "",
+    stella: puzzle && String(row[20] || "") === "sì",
     ts: row[0],
     nome: String(row[1] || "").trim(),
     giocoId: String(row[2] || ""),
@@ -322,7 +329,8 @@ function aggiornaClassifica() {
         r.puzzle ? r.pezzi : "",
         r.puzzle ? (r.completato ? "sì" : "no") : "",
         r.puzzle ? _formatMs_(r.tempoEffMs) : "",
-        r.puzzle ? r.immagine : ""
+        r.puzzle ? r.immagine : "",
+        r.puzzle ? (r.stella ? "sì" : "no") : ""
       ]);
     });
   });

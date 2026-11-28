@@ -1183,3 +1183,38 @@ body.is-playing footer { padding: 24px 8px 36px; }
   .pz-piece.pz-pop, .pz-piece.pz-help-pop, .pz-flash.is-on { animation: none; }
   .pz-final { transition: none; }
 }
+
+.pz-hint-label {
+  margin: 10px 0 4px;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold-soft);
+  font-weight: 700;
+}
+.pz-hint {
+  margin: 0 0 10px;
+  text-align: left;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+.pz-guess-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.pz-guess-form label { font-weight: 700; font-size: 0.95rem; }
+.pz-guess-form input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gold);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.pz-guess-left { margin: 0; color: var(--muted); font-size: 0.88rem; }
+.pz-reveal-original { margin: 0 0 6px; color: var(--muted); font-size: 0.95rem; }
