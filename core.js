@@ -42,7 +42,8 @@
     var closes = parseMs(game.closesAt);
     if (!Number.isFinite(opens) || !Number.isFinite(closes)) return "locked";
     if (now < opens) return preview ? "preview" : "locked";
-    if (now > closes) return "closed";
+    /* Alle 21:00 / 23:00 in punto la puntata è già chiusa: niente nuovi invii. */
+    if (now >= closes) return "closed";
     return "open";
   }
 
@@ -50,7 +51,7 @@
     return {
       open: "Aperto",
       locked: "In arrivo",
-      closed: "Chiuso",
+      closed: "Puntata conclusa",
       preview: "Anteprima"
     }[status] || status;
   }
@@ -97,6 +98,72 @@
     } catch (e) {
       return d.toISOString();
     }
+  }
+
+  function romeParts(isoOrMs) {
+    var d = new Date(typeof isoOrMs === "number" ? isoOrMs : parseMs(isoOrMs));
+    if (!Number.isFinite(d.getTime())) return null;
+    try {
+      var parts = new Intl.DateTimeFormat("it-IT", {
+        timeZone: "Europe/Rome",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: false,
+        hourCycle: "h23"
+      }).formatToParts(d);
+      var map = {};
+      parts.forEach(function (p) {
+        if (p.type !== "literal") map[p.type] = p.value;
+      });
+      if (map.month) map.month = map.month.replace(/\./g, "").toLowerCase();
+      if (map.weekday) map.weekday = map.weekday.replace(/\./g, "").toLowerCase();
+      return map;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function formatClock(parts) {
+    var hour = String(parseInt(parts.hour, 10));
+    var minute = String(parts.minute == null ? "00" : parts.minute).padStart(2, "0");
+    return hour + ":" + minute;
+  }
+
+  function formatDay(parts) {
+    return parts.weekday + " " + parts.day + " " + parts.month;
+  }
+
+  /**
+   * Intervallo in italiano per la card.
+   * Stesso giorno: "gio 3 dic · 19:00–21:00"
+   * Più giorni:    "sab 5 dic 9:00 → dom 6 dic 23:00"
+   */
+  function formatWindow(gameOrOpens, closesAt) {
+    var opens = gameOrOpens && typeof gameOrOpens === "object"
+      ? gameOrOpens.opensAt
+      : gameOrOpens;
+    var closes = gameOrOpens && typeof gameOrOpens === "object"
+      ? gameOrOpens.closesAt
+      : closesAt;
+    var a = romeParts(opens);
+    var b = romeParts(closes);
+    if (!a || !b) return "—";
+    if (a.day === b.day && a.month === b.month) {
+      return formatDay(a) + " · " + formatClock(a) + "–" + formatClock(b);
+    }
+    return formatDay(a) + " " + formatClock(a) + " → " + formatDay(b) + " " + formatClock(b);
+  }
+
+  function paceLabel(game) {
+    var pace = game && game.pace;
+    if (pace === "veloce") return "Gioco veloce · pensato per due ore";
+    if (pace === "impegnativo") return "Gioco impegnativo · hai più tempo per scervellarti";
+    if (game && game.type === "bonus") return "Gioco veloce · pensato per due ore";
+    if (game && game.type === "normale") return "Gioco impegnativo · hai più tempo per scervellarti";
+    return "";
   }
 
   function computeScore(input) {
@@ -436,6 +503,8 @@
     formatTempo: formatTempo,
     formatCountdown: formatCountdown,
     formatRome: formatRome,
+    formatWindow: formatWindow,
+    paceLabel: paceLabel,
     computeScore: computeScore,
     TimerEngine: TimerEngine,
     getPlayerName: getPlayerName,

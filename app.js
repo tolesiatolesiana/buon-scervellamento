@@ -141,9 +141,9 @@
       html += "</div>";
       html += "<h2>" + escapeHtml(game.title) + "</h2>";
       html += "<p>" + escapeHtml(game.subtitle || "") + "</p>";
-      html += '<p class="meta">Settimana ' + game.week +
-        " · Apre " + Core.formatRome(game.opensAt) +
-        " · Chiude " + Core.formatRome(game.closesAt) + "</p>";
+      html += '<p class="meta">' + escapeHtml(Core.formatWindow(game)) + "</p>";
+      var pace = Core.paceLabel(game);
+      if (pace) html += '<p class="meta">' + escapeHtml(pace) + "</p>";
       html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
       if (official) {
         html += '<p class="meta">Hai già giocato: ' + official.punteggio +
@@ -169,7 +169,7 @@
       } else if (status === "locked") {
         html += '<button type="button" class="btn" disabled>Ancora chiuso</button>';
       } else {
-        html += '<button type="button" class="btn" disabled>Tempo scaduto</button>';
+        html += '<button type="button" class="btn" disabled>Puntata conclusa</button>';
         if (official) {
           html += '<button type="button" class="btn btn-ghost" data-open="' +
             escapeHtml(game.id) + '">Vedi il risultato</button>';
@@ -208,7 +208,7 @@
       } else if (status === "open" || status === "preview") {
         el.textContent = "Chiude tra " + Core.formatCountdown(closes - now);
       } else {
-        el.textContent = "Chiuso il " + Core.formatRome(game.closesAt);
+        el.textContent = "Puntata conclusa";
       }
     });
   }

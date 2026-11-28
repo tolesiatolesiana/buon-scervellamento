@@ -81,29 +81,88 @@ async function testLogic() {
   const config = ctx.PiattaformaConfig;
   const engines = ctx.GameEngines;
 
-  expect("core e config caricati", !!(Core && config && Array.isArray(config.games) && config.games.length >= 5));
+  expect("core e config caricati", !!(Core && config && Array.isArray(config.games) && config.games.length === 10));
   expect("sheetsEndpoint è una stringa (vuota in demo)", typeof config.sheetsEndpoint === "string");
 
-  const memory = config.games.find(function (g) { return g.engine === "memory"; });
-  const impiccato = config.games.find(function (g) { return g.engine === "impiccato"; });
-  const cruciverba = config.games.find(function (g) { return g.engine === "cruciverba"; });
-  const puzzle = config.games.find(function (g) { return g.engine === "puzzle"; });
-  const musica = config.games.find(function (g) { return g.engine === "musica"; });
+  const games = config.games;
+  const byId = function (id) { return games.find(function (g) { return g.id === id; }); };
+  const memory = games.find(function (g) { return g.engine === "memory"; });
+  const impiccato = games.find(function (g) { return g.engine === "impiccato"; });
+  const cruciverba = games.find(function (g) { return g.engine === "cruciverba"; });
+  const puzzle = games.find(function (g) { return g.engine === "puzzle"; });
+  const musica = games.find(function (g) { return g.engine === "musica"; });
+  const ms = function (iso) { return new Date(iso).getTime(); };
 
-  const duringDemo = new Date("2026-11-27T20:10:00+01:00").getTime();
-  const beforeOpen = new Date("2026-11-26T19:00:00+01:00").getTime();
-  const afterMemory = new Date("2026-11-29T00:00:00+01:00").getTime();
-  const duringWeek2 = new Date("2026-12-05T12:00:00+01:00").getTime();
+  expect("5 bonus e 5 normali", games.filter(function (g) { return g.type === "bonus"; }).length === 5 && games.filter(function (g) { return g.type === "normale"; }).length === 5);
+  expect("bonus con pace veloce", games.filter(function (g) { return g.type === "bonus"; }).every(function (g) { return g.pace === "veloce"; }));
+  expect("normali con pace impegnativo", games.filter(function (g) { return g.type === "normale"; }).every(function (g) { return g.pace === "impegnativo"; }));
+  expect("id univoci", new Set(games.map(function (g) { return g.id; })).size === 10);
+  expect("finestre in ordine cronologico", games.every(function (g, i) {
+    if (i === 0) return true;
+    return ms(g.opensAt) > ms(games[i - 1].opensAt);
+  }));
+  expect("ogni gioco ha opensAt e closesAt ISO +01:00", games.every(function (g) {
+    return /\+01:00$/.test(g.opensAt) && /\+01:00$/.test(g.closesAt) && ms(g.closesAt) > ms(g.opensAt);
+  }));
 
-  expect("Memory aperto nel weekend demo", Core.getGameStatus(memory, duringDemo) === "open");
-  expect("Impiccato aperto nel weekend demo", Core.getGameStatus(impiccato, duringDemo) === "open");
-  expect("Cruciverba in arrivo (locked)", Core.getGameStatus(cruciverba, duringDemo) === "locked");
-  expect("Puzzle in arrivo (locked)", Core.getGameStatus(puzzle, duringDemo) === "locked");
-  expect("Musica futura locked", Core.getGameStatus(musica, duringDemo) === "locked");
-  expect("preview=1 sblocca i locked in 'preview'", Core.getGameStatus(cruciverba, duringDemo, { preview: true }) === "preview");
-  expect("Memory locked prima dell'apertura", Core.getGameStatus(memory, beforeOpen) === "locked");
-  expect("Memory closed dopo la chiusura", Core.getGameStatus(memory, afterMemory) === "closed");
-  expect("Cruciverba aperto nella sua finestra", Core.getGameStatus(cruciverba, duringWeek2) === "open");
+  const expectedWindows = {
+    "2026-12-03-bonus": "gio 3 dic · 19:00–21:00",
+    "2026-12-05-normale": "sab 5 dic 9:00 → dom 6 dic 23:00",
+    "2026-12-09-bonus": "mer 9 dic · 19:00–21:00",
+    "2026-12-11-normale": "ven 11 dic 9:00 → dom 13 dic 23:00",
+    "2026-12-16-bonus": "mer 16 dic · 19:00–21:00",
+    "2026-12-18-normale": "ven 18 dic 9:00 → dom 20 dic 23:00",
+    "2026-12-22-bonus": "mar 22 dic · 19:00–21:00",
+    "2026-12-24-normale": "gio 24 dic 9:00 → dom 27 dic 23:00",
+    "2026-12-29-bonus": "mar 29 dic · 19:00–21:00",
+    "2026-12-31-normale": "gio 31 dic · 9:00–23:00"
+  };
+  Object.keys(expectedWindows).forEach(function (id) {
+    const g = byId(id);
+    expect("finestra " + id, !!(g && Core.formatWindow(g) === expectedWindows[id]), g ? Core.formatWindow(g) : "mancante");
+  });
+  expect("etichetta chiuso = Puntata conclusa", Core.statusLabel("closed") === "Puntata conclusa");
+  expect("paceLabel bonus", Core.paceLabel({ type: "bonus", pace: "veloce" }).indexOf("veloce") !== -1);
+  expect("paceLabel normale", Core.paceLabel({ type: "normale", pace: "impegnativo" }).indexOf("impegnativo") !== -1);
+
+  /* Confini esatti: apertura inclusa, chiusura già chiusa. */
+  const bonus3 = byId("2026-12-03-bonus");
+  const open3 = ms("2026-12-03T19:00:00+01:00");
+  const close3 = ms("2026-12-03T21:00:00+01:00");
+  expect("bonus 3 dic locked 1ms prima delle 19:00", Core.getGameStatus(bonus3, open3 - 1) === "locked");
+  expect("bonus 3 dic aperto alle 19:00 in punto", Core.getGameStatus(bonus3, open3) === "open");
+  expect("bonus 3 dic ancora aperto 1ms prima delle 21:00", Core.getGameStatus(bonus3, close3 - 1) === "open");
+  expect("bonus 3 dic chiuso alle 21:00 in punto", Core.getGameStatus(bonus3, close3) === "closed");
+
+  const normale56 = byId("2026-12-05-normale");
+  const open56 = ms("2026-12-05T09:00:00+01:00");
+  const close56 = ms("2026-12-06T23:00:00+01:00");
+  expect("5-6 dic locked 1ms prima delle 9:00", Core.getGameStatus(normale56, open56 - 1) === "locked");
+  expect("5-6 dic aperto alle 9:00 in punto", Core.getGameStatus(normale56, open56) === "open");
+  expect("5-6 dic aperto a cavallo di mezzanotte", Core.getGameStatus(normale56, ms("2026-12-05T23:59:59+01:00")) === "open" && Core.getGameStatus(normale56, ms("2026-12-06T00:00:00+01:00")) === "open");
+  expect("5-6 dic ancora aperto 1ms prima delle 23:00", Core.getGameStatus(normale56, close56 - 1) === "open");
+  expect("5-6 dic chiuso alle 23:00 in punto", Core.getGameStatus(normale56, close56) === "closed");
+
+  const normale31 = byId("2026-12-31-normale");
+  const open31 = ms("2026-12-31T09:00:00+01:00");
+  const close31 = ms("2026-12-31T23:00:00+01:00");
+  expect("31 dic locked 1ms prima delle 9:00", Core.getGameStatus(normale31, open31 - 1) === "locked");
+  expect("31 dic aperto alle 9:00 in punto", Core.getGameStatus(normale31, open31) === "open");
+  expect("31 dic chiuso alle 23:00 in punto", Core.getGameStatus(normale31, close31) === "closed");
+
+  const beforeAll = ms("2026-11-30T12:00:00+01:00");
+  const afterMonth = ms("2027-01-01T00:00:00+01:00");
+  expect("30 nov: tutte locked (passaggio di mese prima dell'avvio)", games.every(function (g) { return Core.getGameStatus(g, beforeAll) === "locked"; }));
+  expect("1 gen 2027: tutte chiuse (passaggio di mese dopo la fine)", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === "closed"; }));
+  expect("preview=1 sblocca i locked in 'preview'", Core.getGameStatus(bonus3, beforeAll, { preview: true }) === "preview");
+  expect("preview=1 non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
+  expect("preview=1 non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
+
+  const during56 = ms("2026-12-05T12:00:00+01:00");
+  expect("durante 5-6 dic solo quella puntata è aperta", Core.getGameStatus(normale56, during56) === "open" && games.filter(function (g) { return Core.getGameStatus(g, during56) === "open"; }).length === 1);
+  expect("Memory locked prima del 24 dic", Core.getGameStatus(memory, during56) === "locked");
+  expect("Memory aperto nel suo intervallo", Core.getGameStatus(memory, ms("2026-12-25T10:00:00+01:00")) === "open");
+  expect("Memory chiuso dopo il 27 dic alle 23:00", Core.getGameStatus(memory, ms("2026-12-27T23:00:00+01:00")) === "closed");
 
   /* Timer pause / resume / persistenza */
   const t = new Core.TimerEngine();
@@ -368,9 +427,21 @@ async function testChrome() {
       await page.addInitScript(function () {
         localStorage.setItem("scervellamento_player_name", "Francesca");
       });
-      await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
       await page.waitForSelector("h1", { timeout: 8000 });
       await sleep(400);
+      const homeCopy = await page.evaluate(function () {
+        return {
+          window: !!(document.body.innerText || "").includes("gio 3 dic") && (document.body.innerText || "").includes("19:00"),
+          badges: Array.from(document.querySelectorAll(".badge-bonus, .badge-normale")).map(function (el) { return el.textContent.trim(); }),
+          pace: (document.body.innerText || "").includes("Gioco veloce") && (document.body.innerText || "").includes("Gioco impegnativo"),
+          preview: !document.getElementById("preview-banner").classList.contains("hidden")
+        };
+      });
+      expect(name + ": card con date/orari in italiano", homeCopy.window === true);
+      expect(name + ": etichette Bonus e Normale", homeCopy.badges.indexOf("Bonus") !== -1 && homeCopy.badges.indexOf("Normale") !== -1, homeCopy.badges.join(", "));
+      expect(name + ": testi veloce/impegnativo", homeCopy.pace === true);
+      expect(name + ": banner anteprima visibile", homeCopy.preview === true);
       const overflow = await page.evaluate(function () {
         return {
           scrollWidth: document.documentElement.scrollWidth,
@@ -385,12 +456,15 @@ async function testChrome() {
 
       if (shotGame) {
         const started = await page.evaluate(function () {
-          const btn = Array.from(document.querySelectorAll("[data-open]"))
-            .find(function (b) { return /Inizia a giocare/.test(b.textContent || ""); });
+          const cards = Array.from(document.querySelectorAll("article.game-card"));
+          const memoryCard = cards.find(function (c) {
+            return /Memory/i.test(c.textContent || "");
+          });
+          const btn = memoryCard && memoryCard.querySelector("[data-open]");
           if (btn) { btn.click(); return true; }
           return false;
         });
-        expect(name + ": apertura Memory", started === true);
+        expect(name + ": apertura Memory (anteprima)", started === true);
         await page.waitForSelector(".memory-board, .board-live", { timeout: 8000 });
         await sleep(400);
         const overflowGame = await page.evaluate(function () {

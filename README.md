@@ -2,11 +2,11 @@
 
 Piattaforma mobile-first di giochi a puntate su **cinema e musica dell'Asia** (K-drama, C-drama, J-drama, K-pop, C-pop, J-pop, OST). Pensata per circa 30 giocatrici di un forum: un solo link, nome all'ingresso, cronometro con pausa/ripresa, uso anche offline e **classifica privata su Google Sheets** visibile solo a te.
 
-Questa è la **base solida** da provare sul telefono e sul computer. Domani sera inseriamo le date vere e costruiamo i giochi uno per uno.
+Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I contenuti di ogni gioco (tranne Memory e Impiccato di prova) arriveranno dopo: la mappatura data→gioco è ancora provvisoria.
 
 ## Cosa c'è già pronto
 
-- Home con calendario settimanale: giochi **Aperti**, **In arrivo** (con countdown dal vivo) e slot futuri.
+- Home con il calendario reale di dicembre: ogni puntata ha apertura e chiusura esatte, etichetta **Bonus** (veloce, 2 ore) o **Normale** (impegnativo, più giorni), countdown all'apertura o alla chiusura, e «Puntata conclusa» dopo la scadenza.
 - Due giochi giocabili per provare tutto il giro:
   - **Memory · Icone d'Asia** (normale) — 6 coppie, mosse, tempo netto.
   - **Impiccato · Parole d'Asia** (bonus) — 3 parole con indizio, tastiera italiana, vite.
@@ -57,18 +57,19 @@ Colonne del foglio *Risultati*:
 
 La scheda *Classifica* si aggiorna da sola (punti totali, giochi completati, tempo complessivo).
 
-## Come si cambiano le date (domani sera)
+## Come si cambiano date e giochi
 
-Tutto sta in `config.js`, campo `games`. Per ogni gioco imposti:
+Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 
-- `opensAt` e `closesAt` in formato ISO con fuso **Europe/Rome**, es. `"2026-12-04T20:00:00+01:00"`
-- Per i giochi normali da 2 giorni: `closesAt` = 48 ore dopo `opensAt`
-- `type`: `"normale"` oppure `"bonus"`
+- `opensAt` e `closesAt` in formato ISO con fuso **Europe/Rome**, es. `"2026-12-03T19:00:00+01:00"`
+- Alle 19:00 / 09:00 in punto la puntata si apre; alle 21:00 / 23:00 in punto è già chiusa
+- `type`: `"bonus"` (veloce, due ore) oppure `"normale"` (impegnativo, più giorni)
+- `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
 - `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `rubik` | `musica`
 - `scoringMode`: `"tempo"` oppure `"tempo_e_risposte"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
-La demo attuale ha due giochi **aperti** (Memory e Impiccato), due **in arrivo** (Cruciverba e Puzzle) e uno slot bonus futuro (Indovina l'OST).
+La mappatura dei motori alle date è **provvisoria** finché Francesca non assegna il gioco definitivo a ogni puntata: basta cambiare `engine`, `title`, `subtitle` e `data`.
 
 ## Struttura della cartella
 
@@ -95,4 +96,4 @@ piattaforma_asia/
 node tests/verify.mjs
 ```
 
-Verificano lo stato dei giochi (aperto / in arrivo / chiuso), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory e Impiccato, la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.
+Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 19:00, 21:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory e Impiccato, la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.

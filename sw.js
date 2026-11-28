@@ -2,7 +2,7 @@
  * Service Worker — cache degli asset della piattaforma per l'uso offline.
  * I punteggi restano in coda locale e partono quando torna la rete.
  */
-const CACHE_NAME = "scervellamento-v2";
+const CACHE_NAME = "scervellamento-v3";
 const ASSETS = [
   "./",
   "index.html",
