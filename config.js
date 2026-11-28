@@ -10,11 +10,11 @@
  * Mappatura GIOCHI PROVVISORIA (Francesca non ha ancora detto quale gioco
  * va in ogni data: si cambia solo engine, title, subtitle e data):
  *   3 dic   BONUS    19:00–21:00              → impiccato  (CONFERMATO da Francesca)
- *   5–6 dic NORMALE  09:00 → 23:00            → cruciverba
+ *   5–6 dic NORMALE  09:00 → 23:00            → puzzle  (CONFERMATO da Francesca)
  *   9 dic   BONUS    19:00–21:00              → rubik
  *  11–13 dic NORMALE  09:00 → 23:00            → crittogramma
  *  16 dic   BONUS    19:00–21:00              → musica
- *  18–20 dic NORMALE  09:00 → 23:00            → puzzle
+ *  18–20 dic NORMALE  09:00 → 23:00            → cruciverba
  *  22 dic   BONUS    19:00–21:00              → impiccato (stessi 5 set del 3 dic, da sostituire)
  *  24–27 dic NORMALE  09:00 → 23:00            → memory
  *  29 dic   BONUS    19:00–21:00              → musica
@@ -103,6 +103,63 @@ var IMPICCATO_REGOLE = {
   helpCooldownSec: 60       // secondi di ricarica dell'aiuto (tempo netto: in pausa si ferma)
 };
 
+/**
+ * ─── PUZZLE · 3 IMMAGINI A ROTAZIONE (5–6 dicembre) ──────────────────────────
+ * Ogni giocatrice riceve UNA delle immagini in base al nickname (stesso nickname →
+ * stessa immagine, anche ricaricando). Per forzarla usa `imageOverrides`
+ * (numeri da 1 a 3), es.: imageOverrides: { "Luna": 2 }
+ * Le immagini sono still/poster promozionali ufficiali di titoli asiatici recenti,
+ * usati per un gioco privato del forum. Titolo, piattaforma, anno e fonti sono anche nel README.
+ * Per sostituirle: metti il file in assets/puzzle/ (3:2, es. 1200×800 webp), aggiorna qui
+ * e nella lista ASSETS di sw.js. Il titolo compare come rivelazione a puzzle finito.
+ */
+var PUZZLE_IMMAGINI = [
+  {
+    id: "immagine-1",
+    file: "assets/puzzle/puzzle-1.webp",
+    titolo: "When Life Gives You Tangerines",
+    titoloOriginale: "폭싹 속았수다",
+    anno: 2025,
+    tipo: "Serie TV · Corea del Sud",
+    piattaforma: "Netflix",
+    fonteDisponibilita: "https://www.netflix.com/title/81681535",
+    fonteImmagine: "https://image.tmdb.org/t/p/original/tlwHxXNuuseSkscIfRRiCYdTXlk.jpg"
+  },
+  {
+    id: "immagine-2",
+    file: "assets/puzzle/puzzle-2.webp",
+    titolo: "Moon River",
+    titoloOriginale: "이강에는 달이 흐른다",
+    anno: 2025,
+    tipo: "Serie TV · Corea del Sud",
+    piattaforma: "Viki",
+    fonteDisponibilita: "https://www.viki.com/tv/41235c-moon-river",
+    fonteImmagine: "https://image.tmdb.org/t/p/original/2i4WbWTwMNTHAVuoAcAUrI05PP1.jpg"
+  },
+  {
+    id: "immagine-3",
+    file: "assets/puzzle/puzzle-3.webp",
+    titolo: "Broken Rage",
+    titoloOriginale: "ブロークン・レイジ",
+    anno: 2024,
+    tipo: "Film · Giappone",
+    piattaforma: "Prime Video",
+    fonteDisponibilita: "https://press.amazonmgmstudios.com/us/en/press-release/prime-video-to-premiere-amazon-original-film-broke",
+    fonteImmagine: "https://image.tmdb.org/t/p/original/vJ8hQnwkNjTZ7LiZirfIZ6Im9aa.jpg"
+  }
+];
+
+/** Parametri del Puzzle (uguali per tutte le immagini). */
+var PUZZLE_REGOLE = {
+  cols: 6,                 // 6 × 5 = 30 pezzi
+  rows: 5,
+  aspect: 1.5,             // immagine 3:2
+  firstHelpAfterSec: 180,  // il primo AIUTO si accende dopo 3 minuti di tempo netto
+  helpCooldownSec: 300,    // poi si ricarica per 5 minuti di tempo netto (in pausa si ferma)
+  helpMax: 5,              // al massimo 5 aiuti a testa
+  helpPenaltySec: 60       // ogni aiuto aggiunge 60 secondi al tempo di classifica
+};
+
 window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
@@ -129,13 +186,16 @@ window.PiattaformaConfig = {
       id: "2026-12-05-normale",
       type: "normale",
       pace: "impegnativo",
-      engine: "cruciverba",
-      title: "Cruciverba · Sala d'attesa",
-      subtitle: "In arrivo: un cruciverba su drama e colonne sonore",
+      engine: "puzzle",
+      title: "Puzzle · Il fotogramma frantumato",
+      subtitle: "30 pezzi magnetici da ricomporre: indovina da quale film o serie viene",
       opensAt: "2026-12-05T09:00:00+01:00",
       closesAt: "2026-12-06T23:00:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      data: {}
+      scoringMode: "puzzle",
+      data: Object.assign({}, PUZZLE_REGOLE, {
+        images: PUZZLE_IMMAGINI,
+        imageOverrides: {}
+      })
     },
     {
       id: "2026-12-09-bonus",
@@ -177,12 +237,12 @@ window.PiattaformaConfig = {
       id: "2026-12-18-normale",
       type: "normale",
       pace: "impegnativo",
-      engine: "puzzle",
-      title: "Puzzle · Frame celebri",
-      subtitle: "In arrivo: ricomponi un fotogramma di cinema asiatico",
+      engine: "cruciverba",
+      title: "Cruciverba · Sala d'attesa",
+      subtitle: "In arrivo: un cruciverba su drama e colonne sonore",
       opensAt: "2026-12-18T09:00:00+01:00",
       closesAt: "2026-12-20T23:00:00+01:00",
-      scoringMode: "tempo",
+      scoringMode: "tempo_e_risposte",
       data: {}
     },
     {

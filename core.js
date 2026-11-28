@@ -19,7 +19,10 @@
     tempo_e_risposte:
       "Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50).",
     parole_e_tempo:
-      "Classifica: prima le parole indovinate (con almeno 3 su 5 superi il turno), a parità vince il tempo netto più breve."
+      "Classifica: prima le parole indovinate (con almeno 3 su 5 superi il turno), a parità vince il tempo netto più breve.",
+    puzzle:
+      "Classifica: prima chi completa il puzzle, poi il tempo effettivo più basso = tempo netto + 60 secondi per ogni aiuto usato. " +
+      "A parità, meno aiuti; poi chi ha finito prima."
   };
 
   function gameStateKey(gameId) {
@@ -180,6 +183,11 @@
     } else if (mode === "parole_e_tempo") {
       /* Ordinabile con un solo numero: prima le parole, poi il tempo (meno secondi = più punti). */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
+    } else if (mode === "puzzle") {
+      /* Più veloce = più punti, sul tempo effettivo (netto + penalità degli aiuti). */
+      var eff = Number(input && input.tempoEffettivoMs);
+      var secEff = Math.floor((isFinite(eff) && eff >= 0 ? eff : elapsedMs) / 1000);
+      punteggio = Math.max(0, 10000 - secEff);
     } else {
       punteggio = Math.max(0, 10000 - secondi);
     }
@@ -516,9 +524,23 @@
 
   /**
    * Classifica: prima parole indovinate (desc), poi tempo netto (asc),
-   * poi chi ha inviato prima. Usata dai test e rispecchiata in Code.gs.
+   * poi chi ha inviato prima. Per il Puzzle: completato, tempo effettivo, aiuti, invio.
+   * Usata dai test e rispecchiata in Code.gs.
    */
   function compareRanking(a, b) {
+    /* Puzzle: completato (sì prima), tempo effettivo (netto + penalità aiuti) asc, meno aiuti, chi ha finito prima. */
+    if (a.tempoEffettivoMs != null && b.tempoEffettivoMs != null) {
+      var ca = a.completato === false ? 0 : 1;
+      var cb = b.completato === false ? 0 : 1;
+      if (ca !== cb) return cb - ca;
+      var ea = Number(a.tempoEffettivoMs) || 0;
+      var eb = Number(b.tempoEffettivoMs) || 0;
+      if (ea !== eb) return ea - eb;
+      var ha = Number(a.aiutiUsati) || 0;
+      var hb = Number(b.aiutiUsati) || 0;
+      if (ha !== hb) return ha - hb;
+      return String(a.timestamp || "") < String(b.timestamp || "") ? -1 : 1;
+    }
     var pa = Number(a.paroleIndovinate != null ? a.paroleIndovinate : a.risposteEsatte) || 0;
     var pb = Number(b.paroleIndovinate != null ? b.paroleIndovinate : b.risposteEsatte) || 0;
     if (pb !== pa) return pb - pa;

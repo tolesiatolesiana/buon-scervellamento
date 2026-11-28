@@ -1030,3 +1030,156 @@ body.is-playing .albero-watermark { opacity: 0.08; }
 body.is-playing .toolbar,
 body.is-playing #main { padding-left: 0; padding-right: 0; }
 body.is-playing footer { padding: 24px 8px 36px; }
+
+/* —— Puzzle: il fotogramma frantumato —— */
+.board-wrap.is-puzzle { padding: 10px; }
+.pz { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pz-bar { display: flex; flex-direction: column; gap: 8px; }
+.pz-count { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.pz-count strong { color: var(--text); }
+.pz-actions { display: flex; flex-wrap: nowrap; gap: 8px; }
+.pz-help { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; min-height: var(--touch); padding-left: 8px; padding-right: 8px; }
+.pz-spread { flex: 0 0 auto; min-height: var(--touch); padding-left: 12px; padding-right: 12px; }
+.pz-msg { min-height: 1.3em; margin: 0; }
+.pz-table {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  touch-action: pan-y; /* la pagina scorre fuori dai pezzi; sui pezzi il trascinamento è bloccato */
+}
+.pz-board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border: 2px dashed var(--gold);
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image:
+    linear-gradient(to right, rgba(232, 200, 114, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(232, 200, 114, 0.22) 1px, transparent 1px);
+  background-size: var(--pw, 60px) var(--ph, 40px);
+  pointer-events: none;
+}
+.pz-tray-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--teal-soft);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.pz-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.75));
+  will-change: transform;
+}
+.pz-face { width: 100%; height: 100%; background-repeat: no-repeat; pointer-events: none; }
+.pz-piece.is-intact { filter: none; }
+.pz-piece.is-dragging { cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.55)); }
+.pz-piece.is-near { filter: drop-shadow(0 0 5px var(--teal)) drop-shadow(0 0 1px #fff); }
+.pz-piece.is-placed { cursor: default; pointer-events: none; filter: drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.6)); }
+.pz-piece.is-placed.is-helped { filter: drop-shadow(0 0 1.5px var(--gold)); }
+.pz-piece.is-snapping { transition: transform 0.22s ease-out; }
+.pz-piece.pz-pop { animation: pz-glow 0.6s ease-out; }
+.pz-piece.pz-help-pop { animation: pz-glow-gold 0.9s ease-out; }
+@keyframes pz-glow {
+  0% { filter: brightness(1.7) drop-shadow(0 0 8px #fff); }
+  100% { filter: brightness(1) drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.6)); }
+}
+@keyframes pz-glow-gold {
+  0% { filter: brightness(1.6) drop-shadow(0 0 10px var(--gold)); }
+  100% { filter: brightness(1) drop-shadow(0 0 1.5px var(--gold)); }
+}
+.pz-target {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 2px solid var(--teal);
+  border-radius: 6px;
+  background: rgba(46, 201, 192, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.pz-target.is-on { opacity: 1; }
+.pz-flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  z-index: 50;
+  background: #fff;
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+.pz-flash.is-on { animation: pz-flash 0.7s ease-out; }
+@keyframes pz-flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+.pz-final {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  z-index: 3;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--gold), 0 10px 26px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+.pz-table.is-complete .pz-final { opacity: 1; }
+.pz-final.is-instant { transition: none; }
+.pz-table.is-complete .pz-board { border-color: transparent; background: none; }
+.pz-reveal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  box-sizing: border-box;
+  padding: 14px 12px;
+  text-align: center;
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  background: rgba(10, 6, 24, 0.9);
+  box-shadow: var(--shadow);
+}
+.pz-reveal-kicker { margin: 0; color: var(--ok); font-weight: 700; }
+.pz-reveal-title {
+  margin: 4px 0 2px;
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  line-height: 1.1;
+  color: var(--gold-soft);
+}
+.pz-reveal-meta { margin: 0 0 8px; color: var(--muted); font-size: 0.92rem; }
+.pz-reveal-stats { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
+.pz-reveal-stats strong { color: var(--text); }
+.puzzle-reveal { margin: 4px auto 6px; max-width: 420px; }
+.puzzle-reveal img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--gold); }
+.puzzle-reveal-title { margin: 8px 0 0; }
+.puzzle-reveal-title strong { color: var(--gold-soft); font-family: var(--font-serif); font-size: 1.35rem; }
+.puzzle-reveal-meta { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+@media (prefers-reduced-motion: reduce) {
+  .pz-piece.is-snapping { transition: none; }
+  .pz-piece.pz-pop, .pz-piece.pz-help-pop, .pz-flash.is-on { animation: none; }
+  .pz-final { transition: none; }
+}

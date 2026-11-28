@@ -146,7 +146,10 @@
       if (pace) html += '<p class="meta">' + escapeHtml(pace) + "</p>";
       html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
       if (official) {
-        html += '<p class="meta">Hai già giocato: ' + (official.paroleIndovinate != null
+        html += '<p class="meta">Hai già giocato: ' + (official.pezziSistemati != null
+          ? "puzzle completato · tempo effettivo " + (official.tempoEffettivoFormattato || Core.formatTempo(official.tempoMs)) +
+            " · " + (official.aiutiUsati || 0) + (official.aiutiUsati === 1 ? " aiuto" : " aiuti")
+          : official.paroleIndovinate != null
           ? official.paroleIndovinate + "/" + official.totaleDomande + " parole · " +
             (official.superato ? "turno superato" : "turno non superato") + " · " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
@@ -339,6 +342,8 @@
       playerName: playerName(),
       savedState: session,
       getElapsedMs: function () { return state.timer.getElapsedMs(); },
+      /* Il Puzzle ferma il cronometro a puzzle finito, prima di mostrare il risultato. */
+      freezeTimer: function () { if (state.timer && state.timer.isRunning()) state.timer.pause(); },
       onProgress: function () { persistSession(); },
       onComplete: onGameComplete
     });
@@ -446,6 +451,21 @@
       result.aiutiUsati = score.aiutiUsati || 0;
     }
 
+    /* Campi extra del Puzzle: completato, pezzi, aiuti, tempo effettivo (con penalità), immagine. */
+    if (score.puzzle) {
+      result.completato = !!score.completato;
+      result.pezziSistemati = score.pezziSistemati;
+      result.aiutiUsati = score.aiutiUsati || 0;
+      result.penalitaMs = score.penalitaMs || 0;
+      result.tempoEffettivoMs = score.tempoEffettivoMs;
+      result.tempoEffettivoFormattato = Core.formatTempo(score.tempoEffettivoMs);
+      result.immagineAssegnata = score.immagineAssegnata;
+      result.immagineTitolo = score.titoloRivelato;
+      result.immaginePiattaforma = score.piattaformaRivelata;
+      result.immagineAnno = score.annoRivelato;
+      result.immagineFile = score.fileRivelato;
+    }
+
     var official = Core.saveOfficialResult(storage, result);
     var toSend = official.isOfficial ? official.result : official.result;
     var usedOfficial = official.isOfficial;
@@ -497,17 +517,32 @@
             ? '<p class="result-verdict ' + (result.superato ? "is-pass" : "is-fail") + '">' +
               (result.superato ? "Turno superato! 🎉" : "Turno non superato: servivano almeno 3 parole.") + "</p>"
             : "") +
-          '<div class="result-grid">' +
-            (result.paroleIndovinate != null
-              ? '<div><span class="k">Parole indovinate</span><span class="v">' + result.paroleIndovinate + " / " + result.totaleDomande + "</span></div>"
-              : '<div><span class="k">Punteggio</span><span class="v">' + result.punteggio + "</span></div>") +
-            '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
-            (result.paroleIndovinate != null
-              ? '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
-                '<div><span class="k">Il tuo set</span><span class="v">Set ' + result.setAssegnato + "</span></div>"
-              : '<div><span class="k">Risposte esatte</span><span class="v">' + result.risposteEsatte + " / " + result.totaleDomande + "</span></div>") +
-            '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
-          "</div>" +
+          (result.immagineTitolo
+            ? '<div class="puzzle-reveal">' +
+                (result.immagineFile ? '<img src="' + escapeHtml(result.immagineFile) + '" alt="Il puzzle completato" loading="lazy">' : "") +
+                '<p class="puzzle-reveal-title">Il puzzle era: <strong>' + escapeHtml(result.immagineTitolo) + "</strong></p>" +
+                '<p class="puzzle-reveal-meta">' + escapeHtml([result.immagineAnno, result.immaginePiattaforma ? "su " + result.immaginePiattaforma : ""].filter(Boolean).join(" · ")) + "</p>" +
+              "</div>"
+            : "") +
+          (result.pezziSistemati != null
+            ? '<div class="result-grid">' +
+                '<div><span class="k">Pezzi sistemati</span><span class="v">' + result.pezziSistemati + " / " + result.totaleDomande + "</span></div>" +
+                '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
+                '<div><span class="k">Tempo effettivo</span><span class="v">' + escapeHtml(result.tempoEffettivoFormattato || result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>"
+            : '<div class="result-grid">' +
+                (result.paroleIndovinate != null
+                  ? '<div><span class="k">Parole indovinate</span><span class="v">' + result.paroleIndovinate + " / " + result.totaleDomande + "</span></div>"
+                  : '<div><span class="k">Punteggio</span><span class="v">' + result.punteggio + "</span></div>") +
+                '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+                (result.paroleIndovinate != null
+                  ? '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
+                    '<div><span class="k">Il tuo set</span><span class="v">Set ' + result.setAssegnato + "</span></div>"
+                  : '<div><span class="k">Risposte esatte</span><span class="v">' + result.risposteEsatte + " / " + result.totaleDomande + "</span></div>") +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>") +
           '<p class="formula">' + escapeHtml(result.formula || Core.FORMULE[game.scoringMode] || "") + "</p>" +
           statusHtml +
           '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +

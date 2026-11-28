@@ -2,15 +2,16 @@
 
 Piattaforma mobile-first di giochi a puntate su **cinema e musica dell'Asia** (K-drama, C-drama, J-drama, K-pop, C-pop, J-pop, OST). Pensata per circa 30 giocatrici di un forum: un solo link, nome all'ingresso, cronometro con pausa/ripresa, uso anche offline e **classifica privata su Google Sheets** visibile solo a te.
 
-Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I contenuti di ogni gioco (tranne Memory e Impiccato di prova) arriveranno dopo: la mappatura data→gioco è ancora provvisoria.
+Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi **Impiccato (3 dic)** e **Puzzle (5–6 dic)** sono confermati e pronti; i contenuti degli altri (tranne Memory di prova) arriveranno dopo: la mappatura delle altre date è ancora provvisoria.
 
 ## Cosa c'è già pronto
 
 - Home con il calendario reale di dicembre: ogni puntata ha apertura e chiusura esatte, etichetta **Bonus** (veloce, 2 ore) o **Normale** (impegnativo, più giorni), countdown all'apertura o alla chiusura, e «Puntata conclusa» dopo la scadenza.
-- Due giochi giocabili per provare tutto il giro:
+- Tre giochi giocabili:
   - **Memory · Icone d'Asia** (normale) — 6 coppie, mosse, tempo netto.
-  - **Impiccato · Parole d'Asia** (bonus) — 3 parole con indizio, tastiera italiana, vite.
-- Cinque motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **puzzle**, **rubik**, **musica**.
+  - **Impiccato · Il giullare e la forca** (bonus, 3 dic) — 5 nomi, tastiera italiana, aiuto a ricarica.
+  - **Puzzle · Il fotogramma frantumato** (normale, 5–6 dic) — 30 pezzi magnetici con incastri jigsaw, 3 immagini a rotazione.
+- Quattro motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **rubik**, **musica**.
 - Nome/nickname salvato sul telefono, modificabile prima di iniziare.
 - **⏸ Metti in pausa / ▶ Riprendi**: il tabellone si offusca (niente sbirciatine) e il tempo netto si ferma. Se chiudi la scheda o ti arriva una chiamata, il cronometro si pausa da solo e al rientro ti chiede se vuoi riprendere.
 - Punteggio con formula trasparente:
@@ -53,7 +54,9 @@ Quando la pubblicheremo, basterà caricare questa cartella su GitHub Pages, Netl
 6. Ricarica il sito e tocca **Sincronizza ora** se hai già dei risultati in coda.
 
 Colonne del foglio *Risultati*:  
-`Timestamp, Giocatrice, GiocoID, TitoloGioco, Tipo, RisposteEsatte, TotaleDomande, TempoMs, TempoFormattato, Punteggio, StatoInvio, ParoleIndovinate, Superato, SetAssegnato, AiutiUsati, Errori`.
+`Timestamp, Giocatrice, GiocoID, TitoloGioco, Tipo, RisposteEsatte, TotaleDomande, TempoMs, TempoFormattato, Punteggio, StatoInvio, ParoleIndovinate, Superato, SetAssegnato, AiutiUsati, Errori, PezziSistemati, Completato, TempoEffettivoMs, ImmagineAssegnata`.
+
+Se avevi già creato il foglio con una versione precedente, cancella le schede *Risultati*, *Classifica* e *ClassificaGiochi* e rilancia `setupFoglio` (le intestazioni sono cambiate).
 
 Le schede *Classifica* (per giocatrice) e *ClassificaGiochi* (per puntata) si aggiornano da sole e sono ordinate per **parole indovinate (decrescente)** e poi **tempo netto (crescente)**.
 
@@ -66,7 +69,7 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - `type`: `"bonus"` (veloce, due ore) oppure `"normale"` (impegnativo, più giorni)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
 - `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `rubik` | `musica`
-- `scoringMode`: `"tempo"` oppure `"tempo_e_risposte"`
+- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato) oppure `"puzzle"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
 La mappatura dei motori alle date è **provvisoria** finché Francesca non assegna il gioco definitivo a ogni puntata: basta cambiare `engine`, `title`, `subtitle` e `data`.
@@ -84,6 +87,30 @@ La mappatura dei motori alle date è **provvisoria** finché Francesca non asseg
 - Immagini: `assets/impiccato_forca.webp` e `assets/impiccato_giullare.webp` (da PNG con `python3 tools/prepara_immagini.py FORCA.png GIULLARE.png`).
 - Nel foglio Google arrivano: parole indovinate, superato sì/no, tempo netto, set assegnato, aiuti usati.
 
+## Puzzle · «Il fotogramma frantumato» (normale del 5–6 dicembre)
+
+Apre sabato 5 dicembre alle 9:00 e chiude domenica 6 dicembre alle 23:00 (Europe/Rome).
+
+- **3 immagini a rotazione** (still promozionali di titoli asiatici recenti), assegnate dal **nickname**: stesso nickname → stessa immagine, anche ricaricando, così le vicine non si suggeriscono. Per forzarne una: `imageOverrides: { "Luna": 2 }` (numeri da 1 a 3).
+- L'immagine si **frantuma in 30 pezzi** (griglia 6 × 5, forme a incastro tipo jigsaw uguali per tutte) che si sparpagliano nel vassoio sotto il riquadro tratteggiato. Animazione di frantumazione all'avvio (disattivata con *prefers-reduced-motion*).
+- Pezzi **magnetici**: si trascinano con dito o mouse (pointer events; i pezzi bloccano lo scorrimento della pagina solo mentre li trascini). Vicino al loro posto (raggio 0,6 × il lato corto del pezzo) si agganciano e restano fissati. **↻ Riordina** rimette in ordine i pezzi ancora da sistemare nel vassoio.
+- **AIUTO**: sistema da solo un pezzo (preferisce uno confinante con pezzi già a posto). Il **primo aiuto si accende dopo 3 minuti di tempo netto**, poi **si ricarica per 5 minuti di tempo netto** (in pausa si ferma), **al massimo 5 aiuti**. Il numero di aiuti usati è conteggiato.
+- **Classifica**: prima chi **completa** il puzzle, poi il **tempo effettivo** = tempo netto + **60 secondi per ogni aiuto usato**; a parità, meno aiuti; poi chi ha inviato per primo. Punteggio mostrato: `max(0, 10.000 − secondi effettivi)` (la classifica usa il tempo effettivo, non il punteggio).
+- **Pausa**: pezzi e riquadro si offuscano e il tempo (e la ricarica dell'aiuto) si fermano.
+- **Salvataggio**: posizione di ogni pezzo, pezzi sistemati, aiuti, ricarica e tempo netto sono salvati in localStorage a ogni mossa: si riprende anche giorni dopo, finché la puntata è aperta.
+- A puzzle finito compare il **titolo del film o della serie** come rivelazione, poi il risultato (con l'immagine e la piattaforma).
+- Nel foglio Google arrivano: pezzi sistemati, completato sì/no, tempo netto, tempo effettivo, aiuti usati, immagine assegnata. Parametri modificabili in `config.js` (`PUZZLE_REGOLE`): `firstHelpAfterSec`, `helpCooldownSec`, `helpMax`, `helpPenaltySec`.
+
+### Le 3 immagini (uso per gioco privato del forum)
+
+| # | Titolo | Anno | Piattaforma | Disponibilità (fonte) | Immagine (fonte) |
+|---|--------|------|-------------|------------------------|------------------|
+| 1 | *When Life Gives You Tangerines* (폭싹 속았수다) — serie coreana | 2025 | **Netflix** | [pagina Netflix](https://www.netflix.com/title/81681535) · [Netflix Tudum](https://www.netflix.com/tudum/articles/when-life-gives-you-tangerines-release-date-news) | still promozionale 1920×1080 da [TMDB](https://image.tmdb.org/t/p/original/tlwHxXNuuseSkscIfRRiCYdTXlk.jpg) |
+| 2 | *Moon River* (이강에는 달이 흐른다) — serie coreana, Viki Original | 2025 | **Viki** (Rakuten Viki) | [pagina Viki](https://www.viki.com/tv/41235c-moon-river) · [Variety](https://variety.com/2025/tv/news/kang-tae-oh-kim-se-jeong-moon-river-lee-jae-wook-last-summer-rakuten-viki-1236556072/) | still promozionale 3840×2160 da [TMDB](https://image.tmdb.org/t/p/original/2i4WbWTwMNTHAVuoAcAUrI05PP1.jpg) |
+| 3 | *Broken Rage* (ブロークン・レイジ) — film di Takeshi Kitano | 2024 (Venezia) · su Prime Video dal 14 feb 2025 | **Prime Video** | [Amazon MGM Studios](https://press.amazonmgmstudios.com/us/en/press-release/prime-video-to-premiere-amazon-original-film-broke) · [Variety](https://variety.com/2025/tv/news/takeshi-kitano-broken-rage-prime-video-1236277183/) | still promozionale 3649×2052 da [TMDB](https://image.tmdb.org/t/p/original/vJ8hQnwkNjTZ7LiZirfIZ6Im9aa.jpg) |
+
+Le immagini sono state ritagliate in 3:2 e ottimizzate in webp 1200×800 (`assets/puzzle/puzzle-1.webp`, `-2`, `-3`) con `python3 tools/prepara_puzzle.py`. La disponibilità sulle piattaforme può variare da paese a paese e nel tempo (le licenze di Viki e Netflix cambiano).
+
 ## Struttura della cartella
 
 ```
@@ -95,7 +122,7 @@ piattaforma_asia/
   config.js            ← date, testi, endpoint Sheets
   manifest.webmanifest
   sw.js
-  assets/              ← mascotte, avatar, icone, font
+  assets/              ← mascotte, avatar, icone, font, puzzle/ (3 immagini)
   games/               ← un file per tipo di gioco (plugin)
   google-apps-script/Code.gs
   tests/verify.mjs
@@ -109,4 +136,4 @@ piattaforma_asia/
 node tests/verify.mjs
 ```
 
-Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 19:00, 21:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory e Impiccato, la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.
+Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 19:00, 21:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory, Impiccato e Puzzle (rotazione immagini, aggancio magnetico, aiuto, pausa/ripresa, salvataggio, classifica), la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.

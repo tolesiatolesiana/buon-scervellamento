@@ -262,7 +262,7 @@ async function testLogic() {
   const gRubik = byId("2026-12-09-bonus");
   expect("3 dic è l'Impiccato (bonus 19:00–21:00)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T19:00:00+01:00" && gImp.closesAt === "2026-12-03T21:00:00+01:00");
   expect("9 dic è il Rubik", gRubik.engine === "rubik" && gRubik.type === "bonus");
-  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "cruciverba" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "puzzle" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
+  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
   expect("motore impiccato ready", imp && imp.ready === true);
 
   const sets = gImp.data.sets;
@@ -435,8 +435,146 @@ async function testLogic() {
   const loaded = Core.loadGameSession(sessionStore, gImp.id);
   expect("sessione salvata e ricaricata con engineState", loaded.engineState.helpUsed === 1 && loaded.timer.elapsedMs === 72000);
 
+  /* ——— Puzzle (5–6 dicembre): configurazione, immagini a rotazione, aggancio, aiuto, classifica ——— */
+  const pz = engines.puzzle;
+  const gPz = byId("2026-12-05-normale");
+  expect("5–6 dic è il Puzzle (normale, 9:00 del 5 → 23:00 del 6)", gPz.engine === "puzzle" && gPz.type === "normale" && gPz.scoringMode === "puzzle" && gPz.opensAt === "2026-12-05T09:00:00+01:00" && gPz.closesAt === "2026-12-06T23:00:00+01:00");
+  expect("18–20 dic ora è il Cruciverba (spostato dal 5–6)", byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-18-normale").scoringMode === "tempo_e_risposte");
+  expect("motore puzzle ready", pz && pz.ready === true && typeof pz.mount === "function");
+  const pImgs = gPz.data.images;
+  expect("3 immagini a rotazione", Array.isArray(pImgs) && pImgs.length === 3);
+  const piattaforme = pImgs.map(function (i) { return i.piattaforma; }).sort().join("|");
+  expect("una Netflix, una Viki, una Prime Video", piattaforme === "Netflix|Prime Video|Viki", piattaforme);
+  expect("titolo, anno 2024–2026, tipo e fonti https per ogni immagine", pImgs.every(function (i) { return i.titolo && i.anno >= 2024 && i.anno <= 2026 && i.tipo && /^https:\/\//.test(i.fonteDisponibilita) && /^https:\/\//.test(i.fonteImmagine); }));
+  expect("file immagine esistenti in assets/puzzle/ (webp ben risoluti)", pImgs.every(function (i) { const f = path.join(ROOT, i.file); return /^assets\/puzzle\/.+\.webp$/.test(i.file) && fs.existsSync(f) && fs.statSync(f).size > 20000; }));
+  expect("regole: 6×5 = 30 pezzi, aiuto dopo 3 min, ricarica 5 min, max 5, penalità 60 s", gPz.data.cols === 6 && gPz.data.rows === 5 && gPz.data.firstHelpAfterSec === 180 && gPz.data.helpCooldownSec === 300 && gPz.data.helpMax === 5 && gPz.data.helpPenaltySec === 60);
+
+  /* Rotazione stabile per nickname */
+  const imgIdx = ["Francesca", "  francesca ", "FRANCESCA", "Francèsca"].map(function (n) { return Core.assignSetIndex(n, 3, gPz.data.imageOverrides); });
+  expect("stesso nickname → stessa immagine (anche con maiuscole, spazi e accenti)", imgIdx.every(function (v) { return v === imgIdx[0]; }), imgIdx.join(","));
+  const pzSpread = {};
+  for (let i = 0; i < 300; i++) { const k = Core.assignSetIndex("giocatrice" + i, 3); pzSpread[k] = (pzSpread[k] || 0) + 1; }
+  expect("le 3 immagini vengono usate e ben distribuite", Object.keys(pzSpread).length === 3 && Object.values(pzSpread).every(function (n) { return n >= 70 && n <= 130; }), JSON.stringify(pzSpread));
+  expect("imageOverrides forza l'immagine (1-based)", pz.createState(Object.assign({}, gPz.data, { imageOverrides: { Luna: 3 } }), { playerName: "luna" }).imageIndex === 2);
+  const pA = pz.createState(gPz.data, { playerName: "Francesca" });
+  const pB = pz.createState(gPz.data, { playerName: " FRANCESCA " });
+  expect("createState: stesso nickname → stessa immagine e stessa disposizione dei pezzi", pA.imageIndex === imgIdx[0] && pA.imageIndex === pB.imageIndex && JSON.stringify(pA.pieces) === JSON.stringify(pB.pieces));
+  const pOther = Array.from({ length: 12 }, function (_, i) { return pz.createState(gPz.data, { playerName: "vicina" + i }).imageIndex; });
+  expect("nickname diversi possono avere immagini diverse", new Set(pOther).size >= 2);
+
+  /* Geometria e pezzi */
+  const geo = pz.geometry(pA);
+  expect("30 pezzi, griglia 6×5, tutti da sistemare", pA.pieces.length === 30 && pA.cols === 6 && pA.rows === 5 && pA.placedCount === 0 && pA.pieces.every(function (p) { return p.placed === false; }));
+  expect("tutti i pezzi partono nel vassoio sotto il riquadro e dentro il tavolo", pA.pieces.every(function (p) { return p.y >= geo.trayTop - 1e-9 && p.y + geo.ph <= geo.tableH + 1e-9 && p.x >= 0 && p.x + geo.pw <= 1 + 1e-9; }));
+  expect("mescolati: nessun pezzo parte al suo posto e l'ordine non è quello di lettura", pA.pieces.every(function (p) { return p.y > geo.boardH; }) && pA.pieces.map(function (p) { return Math.round(p.y * 1000) * 1e4 + Math.round(p.x * 1000); }).join() !== pA.pieces.map(function (p) { return Math.round(p.y * 1000) * 1e4 + Math.round(p.x * 1000); }).slice().sort(function (a, b) { return a - b; }).join());
+  const ed = pz.buildEdges(6, 5);
+  let edgesOk = true;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) {
+    const e = ed[r * 6 + c];
+    if (c < 5 && e.right !== -ed[r * 6 + c + 1].left) edgesOk = false;
+    if (r < 4 && e.bottom !== -ed[(r + 1) * 6 + c].top) edgesOk = false;
+    if (c === 0 && e.left !== 0) edgesOk = false;
+    if (c === 5 && e.right !== 0) edgesOk = false;
+    if (r === 0 && e.top !== 0) edgesOk = false;
+    if (r === 4 && e.bottom !== 0) edgesOk = false;
+  }
+  expect("incastri jigsaw: ogni sporgenza ha il suo incavo, bordi esterni piatti", edgesOk);
+  expect("forme uguali per tutte le giocatrici", JSON.stringify(pz.buildEdges(6, 5)) === JSON.stringify(ed));
+  const pathStr = pz.jigsawPath(56, 45, 13, ed[7]);
+  const nums = pathStr.match(/-?\d+(\.\d+)?/g).map(Number);
+  expect("percorso del pezzo valido: chiuso, con curve e archi, solo numeri finiti", /^M/.test(pathStr) && / Z$/.test(pathStr) && /A/.test(pathStr) && /C/.test(pathStr) && nums.every(isFinite));
+  expect("pezzo d'angolo con soli due lati a incastro", (pz.jigsawPath(56, 45, 13, ed[0]).match(/A/g) || []).length === 2);
+
+  /* Aggancio magnetico */
+  const p0 = pA.pieces[0];
+  const far = pz.dropPiece(pA, 0, 0.5, geo.trayTop + 0.1, 1000);
+  expect("rilascio lontano dal posto: nessun aggancio, il pezzo resta dove l'hai messo", far.event === "move" && far.state.pieces[0].placed === false && Math.abs(far.state.pieces[0].x - 0.5) < 1e-9 && far.state.placedCount === 0);
+  const home7 = { x: 1 * geo.pw, y: 1 * geo.ph };
+  const justOut = pz.dropPiece(pA, 7, home7.x + geo.snap * 1.2, home7.y, 1000);
+  expect("appena fuori dal raggio magnetico: non si aggancia", justOut.event === "move" && !justOut.state.pieces[7].placed);
+  const justIn = pz.dropPiece(pA, 7, home7.x + geo.snap * 0.8, home7.y - geo.snap * 0.3, 1000);
+  expect("dentro il raggio magnetico: si aggancia al posto esatto", justIn.event === "snap" && justIn.state.pieces[7].placed === true && Math.abs(justIn.state.pieces[7].x - home7.x) < 1e-12 && Math.abs(justIn.state.pieces[7].y - home7.y) < 1e-12 && justIn.state.placedCount === 1);
+  expect("aggancio vicino al posto SBAGLIATO non vale (solo il suo posto)", pz.dropPiece(pA, 7, 3 * geo.pw, 3 * geo.ph, 1000).event === "move");
+  expect("pezzo già agganciato: resta fissato (ignorato)", pz.dropPiece(justIn.state, 7, 0.9, geo.trayTop + 0.2, 1000).event === "ignored");
+  expect("il pezzo non esce dal tavolo", (function () { const r = pz.dropPiece(pA, 3, -5, 99, 1000).state.pieces[3]; return r.x >= 0 && r.x <= 1 - geo.pw && r.y <= geo.tableH - geo.ph; })());
+  expect("lo stato precedente non viene modificato (immutabile)", pA.placedCount === 0 && pA.pieces[7].placed === false);
+
+  /* Completamento */
+  let pFull = pz.createState(gPz.data, { playerName: "Francesca" });
+  let lastEvent = "";
+  for (let i = 0; i < 30; i++) {
+    const hp = { x: (i % 6) * geo.pw, y: Math.floor(i / 6) * geo.ph };
+    const r = pz.dropPiece(pFull, i, hp.x + 0.001, hp.y - 0.001, 600000 + i);
+    pFull = r.state; lastEvent = r.event;
+  }
+  expect("30 pezzi agganciati: l'ultimo dà 'complete', puzzle completo, tempo congelato", lastEvent === "complete" && pFull.complete === true && pFull.placedCount === 30 && pFull.finalElapsedMs === 600029);
+  expect("a puzzle completo non si sposta più nulla", pz.dropPiece(pFull, 0, 0.5, 1, 1).event === "ignored" && pz.useHelp(pFull, 9e9).event === "ignored");
+
+  /* Aiuto: primo dopo 3 min, ricarica 5 min di tempo netto, max 5, conteggio */
+  let ph1 = pz.createState(gPz.data, { playerName: "Francesca" });
+  expect("aiuto non disponibile all'inizio (primo dopo 3 minuti di tempo netto)", pz.helpStatus(ph1, 0).canUse === false && pz.helpStatus(ph1, 179999).cooldownLeftMs === 1 && pz.helpStatus(ph1, 180000).canUse === true);
+  expect("aiuto usato troppo presto: ignorato", pz.useHelp(ph1, 100000).event === "ignored" && ph1.helpUsed === 0);
+  ph1 = pz.dropPiece(ph1, 0, 0, 0, 5000).state; /* pezzo 0 a posto */
+  const h1 = pz.useHelp(ph1, 180000);
+  const helpedPiece = h1.state.pieces[h1.pieceId];
+  expect("aiuto: sistema da solo un pezzo non ancora a posto (preferisce un vicino di quelli sistemati)", h1.event === "help" && helpedPiece.placed && helpedPiece.helped && (h1.pieceId === 1 || h1.pieceId === 6) && h1.state.placedCount === 2 && h1.state.helpUsed === 1);
+  expect("aiuto: il pezzo è esattamente al suo posto", Math.abs(helpedPiece.x - (helpedPiece.col * geo.pw)) < 1e-12 && Math.abs(helpedPiece.y - (helpedPiece.row * geo.ph)) < 1e-12);
+  expect("aiuto: ricarica di 5 minuti di tempo netto", pz.helpStatus(h1.state, 180000 + 299999).canUse === false && pz.helpStatus(h1.state, 180000 + 299999).cooldownLeftMs === 1 && pz.helpStatus(h1.state, 480000).canUse === true);
+  expect("aiuto in ricarica: ignorato e non conteggiato", pz.useHelp(h1.state, 400000).event === "ignored" && pz.useHelp(h1.state, 400000).state.helpUsed === 1);
+  let hmax = pz.createState(gPz.data, { playerName: "Francesca" });
+  let tNow = 180000;
+  for (let i = 0; i < 5; i++) { hmax = pz.useHelp(hmax, tNow).state; tNow += 300000; }
+  expect("massimo 5 aiuti: poi esauriti", hmax.helpUsed === 5 && pz.helpStatus(hmax, tNow + 9e6).exhausted === true && pz.helpStatus(hmax, tNow + 9e6).canUse === false && pz.useHelp(hmax, tNow + 9e6).event === "ignored" && hmax.placedCount === 5);
+  let hlast = pz.createState(gPz.data, { playerName: "Francesca" });
+  for (let i = 0; i < 29; i++) hlast = pz.dropPiece(hlast, i, (i % 6) * geo.pw, Math.floor(i / 6) * geo.ph, 100000).state;
+  const hEnd = pz.useHelp(hlast, 200000);
+  expect("l'aiuto sull'ultimo pezzo completa il puzzle", hEnd.event === "complete" && hEnd.state.complete && hEnd.state.finalElapsedMs === 200000 && hEnd.state.helpUsed === 1);
+
+  /* Pausa: il tempo netto (e la ricarica) non scorrono */
+  const tm = new ctx.PiattaformaCore.TimerEngine({ elapsedMs: 170000 });
+  tm.start(); await sleep(60); tm.pause();
+  const e1 = tm.getElapsedMs();
+  const cd1 = pz.helpStatus(ph1, e1).cooldownLeftMs;
+  await sleep(120);
+  expect("in pausa la ricarica dell'aiuto non scorre", tm.getElapsedMs() === e1 && pz.helpStatus(ph1, tm.getElapsedMs()).cooldownLeftMs === cd1 && cd1 > 0, "cooldown=" + cd1);
+
+  /* Salvataggio e ripresa (anche giorni dopo) */
+  let sv = pz.createState(gPz.data, { playerName: "Francesca" });
+  for (let i = 0; i < 7; i++) sv = pz.dropPiece(sv, i, (i % 6) * geo.pw, Math.floor(i / 6) * geo.ph, 100000).state;
+  sv = pz.dropPiece(sv, 20, 0.33, geo.trayTop + 0.1, 100000).state;
+  sv = pz.useHelp(sv, 200000).state;
+  const svStore = memoryStorage();
+  Core.saveGameSession(svStore, gPz.id, { gameId: gPz.id, timer: { elapsedMs: 200000 }, engineState: sv, completed: false, paused: true });
+  const svLoaded = Core.loadGameSession(svStore, gPz.id).engineState;
+  expect("stato serializzabile: pezzi sistemati, aiuti, ricarica, posizioni e immagine conservati", svLoaded.placedCount === 8 && svLoaded.helpUsed === 1 && svLoaded.helpReadyAtMs === 500000 && Math.abs(svLoaded.pieces[20].x - 0.33) < 1e-9 && svLoaded.imageIndex === sv.imageIndex && JSON.stringify(svLoaded.pieces) === JSON.stringify(sv.pieces));
+  expect("ripreso dopo il salvataggio: ricarica ancora a 100 s con tempo netto 400 s", pz.helpStatus(svLoaded, 400000).cooldownLeftMs === 100000);
+  expect("la ripresa continua da dove eri (stesso numero di pezzi sistemati)", svLoaded.pieces.filter(function (p) { return p.placed; }).length === 8);
+
+  /* Punteggio e classifica */
+  const sc = pz.scoreFromState(Object.assign({}, pFull, { helpUsed: 2 }), gPz, 9e9);
+  expect("punteggio: tempo netto congelato, tempo effettivo = netto + 60 s per aiuto", sc.completato === true && sc.pezziSistemati === 30 && sc.elapsedMs === 600029 && sc.aiutiUsati === 2 && sc.tempoEffettivoMs === 600029 + 120000 && sc.penalitaMs === 120000 && sc.scoringMode === "puzzle");
+  expect("punteggio puzzle = max(0, 10.000 − secondi effettivi) e formula leggibile", sc.punteggio === 10000 - Math.floor((600029 + 120000) / 1000) && /tempo effettivo/.test(sc.formula) && /60 secondi/.test(sc.formula));
+  expect("rivelazione: titolo, piattaforma e anno dell'immagine assegnata", sc.titoloRivelato === pImgs[pFull.imageIndex].titolo && sc.piattaformaRivelata === pImgs[pFull.imageIndex].piattaforma && sc.immagineAssegnata === pFull.imageIndex + 1);
+  const puzBoard = Core.rankResults([
+    { playerName: "A", tempoEffettivoMs: 600000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:00:00Z" },
+    { playerName: "B", tempoEffettivoMs: 580000, aiutiUsati: 3, completato: true, timestamp: "2026-12-05T10:05:00Z" },
+    { playerName: "C", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:10:00Z" },
+    { playerName: "D", tempoEffettivoMs: 100000, aiutiUsati: 0, completato: false, timestamp: "2026-12-05T10:15:00Z" },
+    { playerName: "E", tempoEffettivoMs: 700000, aiutiUsati: 1, completato: true, timestamp: "2026-12-05T10:20:00Z" },
+    { playerName: "F", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:02:00Z" }
+  ]);
+  expect("classifica puzzle: completato, tempo effettivo, meno aiuti, chi ha finito prima; i non completati in fondo", puzBoard.map(function (r) { return r.playerName; }).join("") === "FCBAED", puzBoard.map(function (r) { return r.playerName; }).join(""));
+  expect("classifica puzzle: 3 aiuti con netto 300 s (effettivo 480 s) battono 0 aiuti con netto 500 s; con netto 400 s (effettivo 580 s) perdono", (function () {
+    const b = Core.rankResults([
+      { playerName: "X", tempoEffettivoMs: 500000, aiutiUsati: 0, completato: true, timestamp: "1" },
+      { playerName: "Y", tempoEffettivoMs: 300000 + 3 * 60000, aiutiUsati: 3, completato: true, timestamp: "2" },
+      { playerName: "Z", tempoEffettivoMs: 400000 + 3 * 60000, aiutiUsati: 3, completato: true, timestamp: "3" }
+    ]);
+    return b.map(function (r) { return r.playerName; }).join("") === "YXZ";
+  })());
+
   /* placeholders presenti */
-  ["cruciverba", "crittogramma", "puzzle", "rubik", "musica"].forEach(function (id) {
+  ["cruciverba", "crittogramma", "rubik", "musica"].forEach(function (id) {
     expect("scaffold " + id, engines[id] && typeof engines[id].mount === "function" && engines[id].ready === false);
   });
 }
@@ -518,6 +656,36 @@ function testSheetsScript() {
   const tieA = post(Object.assign({}, base, { playerName: "Fra", paroleIndovinate: 5, tempoMs: 120000, superato: true, setAssegnato: 1, aiutiUsati: 0, timestamp: "2026-12-03T19:05:00+01:00" }));
   expect("pari merito: inserimento ok", tieA.ok === true);
   expect("pari merito su parole e tempo: prima chi ha inviato prima", sheets.Classifica.grid[1][1] === "Fra" && sheets.Classifica.grid[2][1] === "Cleo");
+
+  /* Puzzle: colonne dedicate e ordine completato → tempo effettivo → aiuti → invio */
+  ["PezziSistemati", "Completato", "TempoEffettivoMs", "ImmagineAssegnata"].forEach(function (col) {
+    expect("Risultati ha la colonna puzzle " + col, H.indexOf(col) !== -1);
+  });
+  const pbase = { gameId: "2026-12-05-normale", titoloGioco: "Puzzle", tipo: "normale", totaleDomande: 30, scoringMode: "puzzle", puzzle: true };
+  [
+    ["Pia", 30, true, 600000, 720000, 2, 1, "2026-12-05T10:00:00+01:00"],
+    ["Quinn", 30, true, 700000, 700000, 0, 2, "2026-12-05T11:00:00+01:00"],
+    ["Rosa", 30, true, 500000, 800000, 5, 3, "2026-12-06T09:00:00+01:00"],
+    ["Sara", 12, false, 90000, 90000, 0, 1, "2026-12-05T09:30:00+01:00"],
+    ["Tina", 30, true, 640000, 700000, 1, 2, "2026-12-05T12:00:00+01:00"]
+  ].forEach(function (r) {
+    const res = post(Object.assign({}, pbase, { playerName: r[0], pezziSistemati: r[1], risposteEsatte: r[1], completato: r[2], tempoMs: r[3], tempoEffettivoMs: r[4], aiutiUsati: r[5], immagineAssegnata: r[6], punteggio: 1, timestamp: r[7] }));
+    expect("doPost puzzle accetta " + r[0], res.ok === true && res.duplicate === false);
+  });
+  const rPz = sheets.Risultati.grid.filter(function (g) { return g[H.indexOf("GiocoID")] === "2026-12-05-normale"; });
+  const piaRow = rPz[0];
+  expect("riga Risultati puzzle: pezzi, completato, tempo effettivo, immagine, aiuti", piaRow[H.indexOf("PezziSistemati")] === 30 && piaRow[H.indexOf("Completato")] === "sì" && piaRow[H.indexOf("TempoEffettivoMs")] === 720000 && piaRow[H.indexOf("ImmagineAssegnata")] === 1 && piaRow[H.indexOf("AiutiUsati")] === 2 && piaRow[H.indexOf("TempoMs")] === 600000);
+  expect("puzzle: Sara non completato", rPz[3][H.indexOf("Completato")] === "no" && rPz[3][H.indexOf("PezziSistemati")] === 12);
+  expect("puzzle: nessuna parola indovinata né turno superato nelle righe del puzzle", rPz.every(function (g) { return g[H.indexOf("ParoleIndovinate")] === "" && g[H.indexOf("Superato")] === ""; }));
+  const cg2 = sheets.ClassificaGiochi;
+  const puzRows = cg2.grid.filter(function (g) { return g[0] === "2026-12-05-normale"; });
+  expect("ClassificaGiochi puzzle: completato, tempo effettivo, aiuti, invio", puzRows.map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Quinn,Tina,Pia,Rosa,Sara", puzRows.map(function (g) { return g[2]; }).join(","));
+  expect("ClassificaGiochi puzzle: posizioni e colonne dedicate", puzRows.map(function (g) { return g[1]; }).join() === "1,2,3,4,5" && puzRows[0][hg.indexOf("Completato")] === "sì" && puzRows[4][hg.indexOf("Completato")] === "no" && puzRows[0][hg.indexOf("PezziSistemati")] === 30 && puzRows[0][hg.indexOf("TempoEffettivoFormattato")] === "11:40" && puzRows[2][hg.indexOf("ImmagineAssegnata")] === 1, JSON.stringify(puzRows[0]));
+  expect("la classifica generale usa il tempo effettivo del puzzle (Quinn 11:40 ≠ netto)", (function () {
+    const hc = ctx.INTESTAZIONE_CLASSIFICA;
+    const q = sheets.Classifica.grid.filter(function (g) { return g[hc.indexOf("Giocatrice")] === "Quinn"; })[0];
+    return q && q[hc.indexOf("TempoTotaleFormattato")] === "11:40";
+  })());
 }
 
 function testFilesAndSw() {
@@ -533,7 +701,8 @@ function testFilesAndSw() {
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
     "assets/icon-192.png", "assets/icon-512.png",
     "assets/favicon.png", "assets/apple-touch-icon.png",
-    "assets/impiccato_forca.webp", "assets/impiccato_giullare.webp"
+    "assets/impiccato_forca.webp", "assets/impiccato_giullare.webp",
+    "assets/puzzle/puzzle-1.webp", "assets/puzzle/puzzle-2.webp", "assets/puzzle/puzzle-3.webp"
   ];
   required.forEach(function (f) {
     const p = path.join(ROOT, f);
@@ -544,7 +713,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v5", /CACHE_NAME = "scervellamento-v5"/.test(sw));
+  expect("cache del service worker = scervellamento-v6", /CACHE_NAME = "scervellamento-v6"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -630,7 +799,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v5) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v6) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -693,9 +862,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v5 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v6 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v5 network-first. */
+     arriva già sul SW v6 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -713,14 +882,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v5") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v6") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v5 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v6 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -735,7 +904,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v5 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v5") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v6 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v6") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -786,6 +955,11 @@ async function testChrome() {
   }
 
   fs.mkdirSync(ANTEPRIME, { recursive: true });
+  const platCtx = loadPlatform();
+  const Core = platCtx.PiattaformaCore;
+  const pzEngine = platCtx.GameEngines.puzzle;
+  const pzGame = platCtx.PiattaformaConfig.games.find(function (g) { return g.id === "2026-12-05-normale"; });
+  const pzImgs = pzGame.data.images;
   const { server, url } = await startServer();
   let browser;
   try {
@@ -1060,35 +1234,399 @@ async function testChrome() {
       await ctxB.close();
     }
 
-    await runViewport(
+    /* ——— Puzzle ——— */
+    const PZ_HELPERS = function () {
+      window.__pz = {
+        L: function () {
+          const t = document.getElementById("pz-table");
+          return { tr: t.getBoundingClientRect(), pw: parseFloat(t.style.getPropertyValue("--pw")), ph: parseFloat(t.style.getPropertyValue("--ph")) };
+        },
+        geom: function (id) {
+          const L = window.__pz.L();
+          const el = document.querySelector('.pz-piece[data-id="' + id + '"]');
+          const r = el.getBoundingClientRect();
+          const tab = (r.width - L.pw) / 2;
+          const col = +el.getAttribute("data-col"), row = +el.getAttribute("data-row");
+          return { cx: r.left + tab + L.pw / 2, cy: r.top + tab + L.ph / 2, hx: L.tr.left + col * L.pw + L.pw / 2, hy: L.tr.top + row * L.ph + L.ph / 2, pw: L.pw, ph: L.ph, placed: el.classList.contains("is-placed") };
+        },
+        easy: function (exclude) {
+          const out = [];
+          document.querySelectorAll(".pz-piece:not(.is-placed)").forEach(function (el) {
+            const id = +el.getAttribute("data-id");
+            if (exclude.indexOf(id) >= 0) return;
+            const g = window.__pz.geom(id);
+            if (g.cy < 4 || g.cy > innerHeight - 4 || g.hy < 4 || g.hy > innerHeight - 4 || g.cx < 4 || g.cx > innerWidth - 4) return;
+            const top = document.elementFromPoint(g.cx, g.cy);
+            const w = top && top.closest ? top.closest(".pz-piece") : null;
+            if (!w || +w.getAttribute("data-id") !== id) return;
+            out.push({ id: id, d: Math.abs(g.cy - g.hy) });
+          });
+          out.sort(function (a, b) { return a.d - b.d; });
+          return out.length ? out[0].id : -1;
+        },
+        session: function (gameId) {
+          const raw = localStorage.getItem("scervellamento_state_" + gameId);
+          return raw ? JSON.parse(raw) : null;
+        }
+      };
+    };
+
+    async function pzOpen(page, label) {
+      const opened = await page.evaluate(function () {
+        const card = Array.from(document.querySelectorAll("article.game-card")).find(function (c) { return /Puzzle/.test(c.textContent) && /sab 5 dic/.test(c.textContent); });
+        const btn = card && card.querySelector("[data-open]");
+        if (btn) { btn.click(); return true; }
+        return false;
+      });
+      expect(label + ": apertura Puzzle del 5 dic", opened === true);
+      await page.waitForSelector(".pz-piece", { timeout: 8000 });
+      await page.evaluate(PZ_HELPERS);
+    }
+
+    async function pzScrollToTable(page) {
+      await page.evaluate(function () {
+        const t = document.getElementById("pz-table");
+        const y = t.getBoundingClientRect().top + window.scrollY - 8;
+        window.scrollTo(0, Math.max(0, y));
+      });
+      await sleep(60);
+    }
+
+    async function pzMouseDrag(page, id, dx, dy, steps) {
+      /* trascina il centro del pezzo verso il centro del suo posto + (dx, dy) px */
+      const g = await page.evaluate(function (i) { return window.__pz.geom(i); }, id);
+      await page.mouse.move(g.cx, g.cy);
+      await page.mouse.down();
+      const tx = g.hx + dx, ty = g.hy + dy;
+      for (let s = 1; s <= steps; s++) {
+        await page.mouse.move(g.cx + (tx - g.cx) * s / steps, g.cy + (ty - g.cy) * s / steps);
+      }
+      await page.mouse.up();
+      await sleep(60);
+      return g;
+    }
+
+    async function pzTouchDrag(cdp, g, dx, dy, steps) {
+      const tx = g.hx + dx, ty = g.hy + dy;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: g.cx, y: g.cy }] });
+      for (let s = 1; s <= steps; s++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: g.cx + (tx - g.cx) * s / steps, y: g.cy + (ty - g.cy) * s / steps }] });
+        await sleep(8);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(80);
+    }
+
+    function pzSeedSession(engineState, elapsedMs) {
+      const store = memoryStorage();
+      Core.saveGameSession(store, "2026-12-05-normale", { gameId: "2026-12-05-normale", timer: { elapsedMs: elapsedMs, running: false, stopped: false }, engineState: engineState, completed: false, paused: true });
+      return store.getItem(Core.gameStateKey("2026-12-05-normale"));
+    }
+
+    async function runPuzzle(name, width, height, shotMain, opts) {
+      opts = opts || {};
+      const errors = [];
+      const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: 1 };
+      if (opts.userAgent) ctxOpts.userAgent = opts.userAgent;
+      if (opts.touch) { ctxOpts.hasTouch = true; ctxOpts.isMobile = true; }
+      const ctxB = await browser.newContext(ctxOpts);
+      const page = await ctxB.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
+      await page.addInitScript(function () {
+        if (!localStorage.getItem("scervellamento_player_name")) localStorage.setItem("scervellamento_player_name", "Francesca");
+      });
+      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("h1");
+      await pzOpen(page, name);
+      const expectedImg = pzImgs[Core.assignSetIndex("Francesca", 3, pzGame.data.imageOverrides)];
+
+      /* intro: immagine intera → frantumata */
+      await sleep(250);
+      const intro = await page.evaluate(function () {
+        return { intro: document.getElementById("pz-table").classList.contains("is-intro"), pieces: document.querySelectorAll(".pz-piece").length };
+      });
+      expect(name + ": animazione di frantumazione in corso all'avvio con 30 pezzi", intro.intro === true && intro.pieces === 30, JSON.stringify(intro));
+      await page.waitForFunction(function () { return !document.getElementById("pz-table").classList.contains("is-intro"); }, null, { timeout: 8000 });
+      await sleep(200);
+
+      const lay = await page.evaluate(function () {
+        const pieces = Array.from(document.querySelectorAll(".pz-piece"));
+        const t = document.getElementById("pz-table").getBoundingClientRect();
+        const faces = Array.from(document.querySelectorAll(".pz-face"));
+        const bad = pieces.filter(function (p) { const r = p.getBoundingClientRect(); const tol = 0.23 * Math.max(t.width / 6, t.width / 1.5 / 5) + 3; return r.left < t.left - tol || r.right > t.right + tol || r.bottom > t.bottom + tol; }).length;
+        return {
+          count: pieces.length,
+          touchPieces: pieces.every(function (p) { return getComputedStyle(p).touchAction === "none"; }),
+          touchTable: getComputedStyle(document.getElementById("pz-table")).touchAction,
+          clip: faces.every(function (f) { return /path\(/.test(getComputedStyle(f).clipPath); }),
+          bg: faces[0] && getComputedStyle(faces[0]).backgroundImage,
+          bad: bad,
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+          text: document.body.innerText,
+          boardW: document.getElementById("pz-board").getBoundingClientRect().width,
+          loose: pieces.filter(function (p) { return !p.classList.contains("is-placed"); }).length
+        };
+      });
+      expect(name + ": 30 pezzi, tutti da sistemare e dentro il tavolo", lay.count === 30 && lay.loose === 30 && lay.bad === 0, JSON.stringify({ n: lay.count, loose: lay.loose, bad: lay.bad }));
+      expect(name + ": pezzi con touch-action:none (niente scroll mentre trascini) e tavolo pan-y", lay.touchPieces === true && /pan-y/.test(lay.touchTable), lay.touchTable);
+      expect(name + ": pezzi jigsaw ritagliati con clip-path", lay.clip === true);
+      expect(name + ": l'immagine assegnata al nickname è quella attesa", lay.bg.indexOf(expectedImg.file) !== -1, lay.bg + " vs " + expectedImg.file);
+      expect(name + ": nessun overflow orizzontale", lay.sw <= lay.cw + 1, lay.sw + "/" + lay.cw);
+      expect(name + ": prima del finale il titolo del film non compare", lay.text.indexOf(expectedImg.titolo) === -1);
+      expect(name + ": riquadro di ricomposizione largo abbastanza", lay.boardW >= Math.min(width - 40, 300), "board " + lay.boardW);
+
+      /* mouse: aggancio magnetico */
+      await pzScrollToTable(page);
+      const idA = await page.evaluate(function () { return window.__pz.easy([]); });
+      expect(name + ": c'è un pezzo trascinabile e visibile insieme al suo posto", idA >= 0, String(idA));
+      const scrollBefore = await page.evaluate(function () { return window.scrollY; });
+      await pzMouseDrag(page, idA, 0, 0, 12);
+      let after = await page.evaluate(function (i) { return { placed: document.querySelector('.pz-piece[data-id="' + i + '"]').classList.contains("is-placed"), count: document.getElementById("pz-count").innerText, g: window.__pz.geom(i) }; }, idA);
+      expect(name + ": mouse — rilascio sul posto: il pezzo si aggancia e resta fisso", after.placed === true && /1 \/ 30/.test(after.count), JSON.stringify({ placed: after.placed, count: after.count }));
+      expect(name + ": mouse — il pezzo agganciato è esattamente sul suo posto", Math.abs(after.g.cx - after.g.hx) < 1.5 && Math.abs(after.g.cy - after.g.hy) < 1.5, JSON.stringify(after.g));
+      const sess1 = await page.evaluate(function () { return window.__pz.session("2026-12-05-normale"); });
+      expect(name + ": salvataggio immediato in localStorage (1 pezzo, 30 pezzi totali)", sess1 && sess1.engineState && sess1.engineState.placedCount === 1 && sess1.engineState.pieces.length === 30);
+
+      /* pezzo agganciato non si muove più */
+      const gBefore = after.g;
+      await page.mouse.move(gBefore.cx, gBefore.cy);
+      await page.mouse.down(); await page.mouse.move(gBefore.cx + 60, gBefore.cy + 60, { steps: 5 }); await page.mouse.up();
+      await sleep(60);
+      const stuck = await page.evaluate(function (i) { return window.__pz.geom(i); }, idA);
+      expect(name + ": un pezzo agganciato resta fissato", Math.abs(stuck.cx - gBefore.cx) < 1.5 && Math.abs(stuck.cy - gBefore.cy) < 1.5);
+
+      /* vicino ma fuori dal raggio: non si aggancia */
+      await pzScrollToTable(page);
+      const idB = await page.evaluate(function (x) { return window.__pz.easy([x]); }, idA);
+      const gB0 = await page.evaluate(function (i) { return window.__pz.geom(i); }, idB);
+      const snapPx = 0.6 * Math.min(gB0.pw, gB0.ph);
+      await pzMouseDrag(page, idB, snapPx * 1.5, 0, 10);
+      const afterB = await page.evaluate(function (i) { return { placed: document.querySelector('.pz-piece[data-id="' + i + '"]').classList.contains("is-placed"), g: window.__pz.geom(i) }; }, idB);
+      expect(name + ": rilascio fuori dal raggio magnetico: non si aggancia e resta dove l'hai lasciato", afterB.placed === false && Math.abs(afterB.g.cx - (gB0.hx + snapPx * 1.5)) < 2.5, JSON.stringify(afterB));
+      /* dentro il raggio (non perfetto): si aggancia */
+      await pzMouseDrag(page, idB, -snapPx * 0.6, snapPx * 0.3, 8);
+      const afterB2 = await page.evaluate(function (i) { return { placed: document.querySelector('.pz-piece[data-id="' + i + '"]').classList.contains("is-placed"), g: window.__pz.geom(i) }; }, idB);
+      expect(name + ": rilascio dentro il raggio (non perfetto): si aggancia al posto esatto", afterB2.placed === true && Math.abs(afterB2.g.cx - afterB2.g.hx) < 1.5 && Math.abs(afterB2.g.cy - afterB2.g.hy) < 1.5, JSON.stringify(afterB2));
+
+      /* touch (pointer events da dito): aggancio senza scroll della pagina */
+      if (opts.touch) {
+        const cdp = await ctxB.newCDPSession(page);
+        await pzScrollToTable(page);
+        const idC = await page.evaluate(function (ex) { return window.__pz.easy(ex); }, [idA, idB]);
+        const gC = await page.evaluate(function (i) { return window.__pz.geom(i); }, idC);
+        const sy0 = await page.evaluate(function () { return window.scrollY; });
+        await pzTouchDrag(cdp, gC, 0, 0, 14);
+        const afterC = await page.evaluate(function (i) { return { placed: document.querySelector('.pz-piece[data-id="' + i + '"]').classList.contains("is-placed"), sy: window.scrollY, count: document.getElementById("pz-count").innerText }; }, idC);
+        expect(name + ": touch — trascinando con il dito il pezzo si aggancia", afterC.placed === true && /3 \/ 30/.test(afterC.count), JSON.stringify(afterC));
+        expect(name + ": touch — nessuno scroll indesiderato della pagina durante il trascinamento", Math.abs(afterC.sy - sy0) < 1, sy0 + " → " + afterC.sy);
+      }
+
+      /* stato dopo le mosse */
+      const st = await page.evaluate(function () { return document.getElementById("pz-count").innerText; });
+      const expectedPlaced = opts.touch ? 3 : 2;
+      expect(name + ": contatore pezzi sistemati", new RegExp(expectedPlaced + " / 30").test(st), st);
+
+      /* AIUTO all'inizio spento */
+      const help0 = await page.evaluate(function () { const b = document.getElementById("pz-help"); return { dis: b.disabled, label: b.textContent }; });
+      expect(name + ": AIUTO spento all'inizio con conto alla rovescia (primo dopo 3 minuti)", help0.dis === true && /3:0\d|2:5\d/.test(help0.label), JSON.stringify(help0));
+
+      /* pausa: tavolo offuscato, niente trascinamento */
+      await page.click("#btn-pause");
+      await sleep(250);
+      const paused = await page.evaluate(function () {
+        const w = document.getElementById("board-wrap");
+        const live = document.getElementById("board");
+        return { cls: w.classList.contains("is-paused"), filter: getComputedStyle(live).filter, pe: getComputedStyle(live).pointerEvents, t: document.getElementById("timer-readout").textContent };
+      });
+      expect(name + ": pausa — pezzi e riquadro offuscati", paused.cls === true && /blur/.test(paused.filter), JSON.stringify(paused));
+      await sleep(1300);
+      const pausedLater = await page.evaluate(function () { return document.getElementById("timer-readout").textContent; });
+      expect(name + ": pausa — il tempo non avanza", pausedLater === paused.t, paused.t + " → " + pausedLater);
+      await page.click("#btn-resume-overlay");
+      await sleep(150);
+      expect(name + ": ripresa dalla pausa", await page.evaluate(function () { return !document.getElementById("board-wrap").classList.contains("is-paused"); }));
+
+      /* anteprima grafica */
+      await pzScrollToTable(page);
+      await sleep(300);
+      await page.screenshot({ path: shotMain, fullPage: true });
+      ok(name + ": screenshot puzzle", path.relative(ROOT, shotMain));
+
+      /* ripresa dopo ricaricamento: stesse posizioni, stesso numero di pezzi */
+      const stBefore = await page.evaluate(function () { return JSON.stringify(window.__pz.session("2026-12-05-normale").engineState.pieces); });
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector(".pz-piece", { timeout: 8000 });
+      await page.evaluate(PZ_HELPERS);
+      await page.waitForSelector("#btn-riprendi", { state: "visible", timeout: 5000 });
+      const resumeText = await page.evaluate(function () { return document.getElementById("resume-text").textContent; });
+      expect(name + ": ripresa — chiede di riprendere con il tempo netto salvato", /Tempo netto finora/.test(resumeText), resumeText);
+      await page.click("#btn-riprendi");
+      await sleep(400);
+      const stAfter = await page.evaluate(function () { return JSON.stringify(window.__pz.session("2026-12-05-normale").engineState.pieces); });
+      const countAfter = await page.evaluate(function () { return { count: document.getElementById("pz-count").innerText, placed: document.querySelectorAll(".pz-piece.is-placed").length, msg: document.getElementById("pz-msg").textContent, intro: document.getElementById("pz-table").classList.contains("is-intro") }; });
+      expect(name + ": ripresa — posizioni di tutti i pezzi identiche a prima del ricaricamento", stBefore === stAfter);
+      expect(name + ": ripresa — pezzi sistemati ripristinati, senza nuova frantumazione", countAfter.placed === expectedPlaced && !countAfter.intro && /Bentornata/.test(countAfter.msg), JSON.stringify(countAfter));
+      expect(name + ": zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxB.close();
+    }
+
+    /* Puzzle: ripresa «giorni dopo», aiuto, pausa/ricarica, completamento e rivelazione */
+    async function runPuzzleFinale(name, width, height, shotReveal, shotResult, opts) {
+      opts = opts || {};
+      const errors = [];
+      const ctxB = await browser.newContext({ viewport: { width: width, height: height }, deviceScaleFactor: 1 });
+      const page = await ctxB.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
+      /* sessione salvata: 28 pezzi a posto, 200 s di tempo netto, aiuto pronto */
+      let sv = pzEngine.createState(pzGame.data, { playerName: "Francesca" });
+      const gg = pzEngine.geometry(sv);
+      for (let i = 0; i < 28; i++) sv = pzEngine.dropPiece(sv, i, (i % 6) * gg.pw, Math.floor(i / 6) * gg.ph, 50000).state;
+      const raw = pzSeedSession(sv, 200000);
+      await page.addInitScript(function (arg) {
+        if (!localStorage.getItem("scervellamento_player_name")) localStorage.setItem("scervellamento_player_name", "Francesca");
+        if (!localStorage.getItem("__seeded")) { localStorage.setItem(arg.key, arg.raw); localStorage.setItem("__seeded", "1"); }
+      }, { key: Core.gameStateKey("2026-12-05-normale"), raw: raw });
+      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("h1");
+      await pzOpen(page, name);
+      await page.waitForSelector("#btn-riprendi", { state: "visible", timeout: 5000 });
+      const txt = await page.evaluate(function () { return document.getElementById("resume-text").textContent; });
+      expect(name + ": sessione salvata giorni prima — chiede di riprendere (tempo netto 3:20)", /3:20/.test(txt), txt);
+      await page.click("#btn-riprendi");
+      await sleep(500);
+      const r0 = await page.evaluate(function () {
+        const b = document.getElementById("pz-help");
+        return { count: document.getElementById("pz-count").innerText, placed: document.querySelectorAll(".pz-piece.is-placed").length, dis: b.disabled, label: b.textContent, intro: document.getElementById("pz-table").classList.contains("is-intro") };
+      });
+      expect(name + ": ripresa — 28 pezzi già a posto, nessuna nuova frantumazione", r0.placed === 28 && /28 \/ 30/.test(r0.count) && !r0.intro, JSON.stringify(r0));
+      expect(name + ": ripresa — con 200 s di tempo netto l'AIUTO è acceso", r0.dis === false && /AIUTO/.test(r0.label), JSON.stringify(r0));
+      await pzScrollToTable(page);
+      await page.click("#pz-help");
+      await sleep(250);
+      const r1 = await page.evaluate(function () {
+        const b = document.getElementById("pz-help");
+        const s = window.__pz.session("2026-12-05-normale").engineState;
+        return { count: document.getElementById("pz-count").innerText, dis: b.disabled, label: b.textContent, placed: document.querySelectorAll(".pz-piece.is-placed").length, helpUsed: s.helpUsed, ready: s.helpReadyAtMs, stored: s.placedCount };
+      });
+      expect(name + ": AIUTO — un pezzo va al suo posto e viene contato (aiuti 1 / 5, +60 s)", r1.placed === 29 && r1.helpUsed === 1 && /1 \/ 5/.test(r1.count) && /\+60 s/.test(r1.count) && r1.stored === 29, JSON.stringify(r1));
+      expect(name + ": AIUTO — dopo l'uso parte la ricarica di 5 minuti (pulsante spento con conto alla rovescia)", r1.dis === true && /\d:\d\d/.test(r1.label) && r1.ready >= 500000, JSON.stringify(r1));
+      /* pausa: la ricarica non avanza */
+      await page.click("#btn-pause");
+      await sleep(200);
+      const l1 = await page.evaluate(function () { return document.getElementById("pz-help").textContent; });
+      await sleep(1700);
+      const l2 = await page.evaluate(function () { return document.getElementById("pz-help").textContent; });
+      expect(name + ": in pausa la ricarica dell'AIUTO è ferma", l1 === l2, l1 + " → " + l2);
+      /* in pausa nessun trascinamento */
+      const idPause = await page.evaluate(function () { return +document.querySelector(".pz-piece:not(.is-placed)").getAttribute("data-id"); });
+      const pausedPointer = await page.evaluate(function () { return getComputedStyle(document.getElementById("board")).pointerEvents; });
+      expect(name + ": in pausa il tavolo non risponde ai tocchi", pausedPointer === "none" || await page.evaluate(function () { return !!document.querySelector(".pause-overlay") && getComputedStyle(document.querySelector(".pause-overlay")).display !== "none"; }), pausedPointer);
+      await page.click("#btn-resume-overlay");
+      await sleep(200);
+      /* ultimo pezzo a mano */
+      await pzScrollToTable(page);
+      const last = await page.evaluate(function () { return window.__pz.easy([]); });
+      expect(name + ": ultimo pezzo visibile e trascinabile", last >= 0, String(last));
+      await pzMouseDrag(page, last, 3, -2, 8);
+      await sleep(400);
+      const rev = await page.evaluate(function () {
+        const rv = document.getElementById("pz-reveal");
+        return { shown: rv && !rv.classList.contains("hidden"), text: rv ? rv.innerText : "", done: !!document.getElementById("pz-done"), complete: document.getElementById("pz-table").classList.contains("is-complete") };
+      });
+      const expTitle = pzImgs[Core.assignSetIndex("Francesca", 3, pzGame.data.imageOverrides)].titolo;
+      expect(name + ": finale — rivelazione con il titolo del film/serie", rev.shown === true && rev.text.indexOf(expTitle) !== -1 && rev.done && rev.complete, JSON.stringify(rev).slice(0, 300));
+      await pzScrollToTable(page);
+      await sleep(900);
+      await page.screenshot({ path: shotReveal, fullPage: true });
+      ok(name + ": screenshot rivelazione", path.relative(ROOT, shotReveal));
+      const finalTimer = await page.evaluate(function () { return document.getElementById("timer-readout").textContent; });
+      await sleep(1200);
+      expect(name + ": a puzzle finito il cronometro è fermo", await page.evaluate(function () { return document.getElementById("timer-readout").textContent; }) === finalTimer);
+      await page.click("#pz-done");
+      await page.waitForSelector(".result-card", { timeout: 8000 });
+      await sleep(300);
+      const res = await page.evaluate(function () {
+        const list = JSON.parse(localStorage.getItem("scervellamento_results") || "[]");
+        return { r: list[0], text: document.querySelector(".result-card").innerText, imgOk: (function () { const i = document.querySelector(".puzzle-reveal img"); return !!i && (i.complete ? i.naturalWidth > 0 : true); })(), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+      });
+      const rr = res.r || {};
+      expect(name + ": risultato salvato — completato, 30 pezzi, 1 aiuto, penalità 60 s", rr.completato === true && rr.pezziSistemati === 30 && rr.aiutiUsati === 1 && rr.penalitaMs === 60000 && rr.tempoEffettivoMs === rr.tempoMs + 60000, JSON.stringify(rr).slice(0, 400));
+      expect(name + ": risultato — tempo netto ≥ 200 s (ripreso dal salvataggio)", rr.tempoMs >= 200000, String(rr.tempoMs));
+      expect(name + ": risultato — titolo, piattaforma e immagine assegnata", rr.immagineTitolo === expTitle && !!rr.immaginePiattaforma && rr.immagineAssegnata >= 1, JSON.stringify([rr.immagineTitolo, rr.immaginePiattaforma]));
+      expect(name + ": scheda risultato con titolo rivelato, aiuti e tempo effettivo", res.text.indexOf(expTitle) !== -1 && /Aiuti usati/.test(res.text) && /Tempo effettivo/.test(res.text) && /30 \/ 30/.test(res.text));
+      expect(name + ": scheda risultato senza overflow", res.sw <= res.cw + 1, res.sw + "/" + res.cw);
+      await page.screenshot({ path: shotResult, fullPage: true });
+      ok(name + ": screenshot risultato", path.relative(ROOT, shotResult));
+      expect(name + ": zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxB.close();
+    }
+
+    /* Rotazione immagini nel browser e movimento ridotto */
+    async function runPuzzleRotation() {
+      const errors = [];
+      const names = {};
+      for (let i = 0; i < 400 && Object.keys(names).length < 3; i++) {
+        const nm = "Giocatrice" + i;
+        const idx = Core.assignSetIndex(nm, 3, pzGame.data.imageOverrides);
+        if (!names[idx]) names[idx] = nm;
+      }
+      const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      const page = await ctxB.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
+      for (const idx of Object.keys(names)) {
+        await page.addInitScript(function (n) { try { localStorage.setItem("scervellamento_player_name", n); } catch (e) {} }, names[idx]);
+        await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+        await page.evaluate(function (n) { localStorage.clear(); localStorage.setItem("scervellamento_player_name", n); }, names[idx]);
+        await page.reload({ waitUntil: "networkidle" });
+        await pzOpen(page, "Rotazione");
+        await sleep(300);
+        const info = await page.evaluate(function () { return { bg: getComputedStyle(document.querySelector(".pz-face")).backgroundImage, intro: document.getElementById("pz-table").classList.contains("is-intro") }; });
+        expect("rotazione nel browser: " + names[idx] + " vede l'immagine " + (+idx + 1), info.bg.indexOf(pzImgs[idx].file) !== -1, info.bg);
+        if (idx === Object.keys(names)[0]) expect("prefers-reduced-motion: nessuna frantumazione animata, pezzi subito pronti", info.intro === false);
+      }
+      expect("rotazione: tre nickname → tre immagini diverse", Object.keys(names).length === 3);
+      expect("rotazione/movimento ridotto: zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxB.close();
+    }
+
+    if (!process.env.PZ_ONLY) await runViewport(
       "mobile 390×844",
       390, 844,
       path.join(ANTEPRIME, "mobile_home.png"),
       path.join(ANTEPRIME, "mobile_game.png")
     );
-    await runViewport(
+    if (!process.env.PZ_ONLY) await runViewport(
       "desktop 1280×800",
       1280, 800,
       path.join(ANTEPRIME, "desktop_home.png"),
       null
     );
-    await runImpiccato("Impiccato mobile 390×844", 390, 844, path.join(ANTEPRIME, "impiccato_mobile.png"), path.join(ANTEPRIME, "impiccato_scena_mobile.png"));
-    await runImpiccato("Impiccato desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "impiccato_desktop.png"), path.join(ANTEPRIME, "impiccato_scena_desktop.png"));
-    await runImpiccato(
+    if (!process.env.PZ_ONLY) await runImpiccato("Impiccato mobile 390×844", 390, 844, path.join(ANTEPRIME, "impiccato_mobile.png"), path.join(ANTEPRIME, "impiccato_scena_mobile.png"));
+    if (!process.env.PZ_ONLY) await runImpiccato("Impiccato desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "impiccato_desktop.png"), path.join(ANTEPRIME, "impiccato_scena_desktop.png"));
+    if (!process.env.PZ_ONLY) await runImpiccato(
       "Impiccato Android 360×740",
       360, 740,
       path.join(ANTEPRIME, "impiccato_android_360.png"),
       path.join(ANTEPRIME, "impiccato_scena_android.png"),
       { userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" }
     );
-    await runImpiccato(
+    if (!process.env.PZ_ONLY) await runImpiccato(
       "Impiccato iPhone 390×844",
       390, 844,
       path.join(ANTEPRIME, "impiccato_iphone.png"),
       path.join(ANTEPRIME, "impiccato_scena_iphone.png"),
       { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" }
     );
-    await testSwUpgrade(browser, url);
+    await runPuzzle("Puzzle mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_mobile.png"), { touch: true });
+    await runPuzzle("Puzzle Android 360×740", 360, 740, path.join(ANTEPRIME, "puzzle_android_360.png"), { touch: true, userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" });
+    await runPuzzle("Puzzle desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_desktop.png"), {});
+    await runPuzzleFinale("Puzzle finale mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_rivelazione_mobile.png"), path.join(ANTEPRIME, "puzzle_risultato_mobile.png"));
+    await runPuzzleFinale("Puzzle finale desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_rivelazione_desktop.png"), path.join(ANTEPRIME, "puzzle_risultato_desktop.png"));
+    await runPuzzleRotation();
+    if (!process.env.PZ_ONLY) await testSwUpgrade(browser, url);
   } finally {
     if (browser) await browser.close();
     await new Promise(function (r) { server.close(function () { r(); }); });
@@ -1100,7 +1638,7 @@ async function main() {
   await testLogic();
   testSheetsScript();
   testFilesAndSw();
-  await testChrome();
+  if (!process.env.SOLO_LOGICA) await testChrome();
   const passed = results.filter(function (r) { return r.pass; }).length;
   const failed = results.filter(function (r) { return !r.pass; }).length;
   console.log("\n== Riepilogo: " + passed + " ok, " + failed + " falliti, " + results.length + " test ==");

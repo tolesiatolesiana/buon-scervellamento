@@ -3,7 +3,13 @@
  * ---------------------------------------------------------------------------
  * Schede: Risultati (tutti gli invii), Classifica (per giocatrice: parole indovinate desc, poi tempo asc)
  * e ClassificaGiochi (per puntata). Se avevi già creato il foglio con una versione precedente,
- * cancella le schede Risultati/Classifica e rilancia setupFoglio (le intestazioni sono cambiate).
+ * cancella le schede Risultati/Classifica/ClassificaGiochi e rilancia setupFoglio (le intestazioni sono cambiate).
+ *
+ * PUZZLE (5–6 dicembre): colonne PezziSistemati, Completato, TempoEffettivoMs, ImmagineAssegnata.
+ * Classifica della puntata = completato (sì prima), TEMPO EFFETTIVO più basso
+ * (tempo netto + 60 s per ogni aiuto usato), a parità meno aiuti, poi chi ha inviato prima.
+ * Le righe del puzzle non contano come «parole indovinate» nella classifica generale;
+ * per il tempo totale di una giocatrice si somma il tempo effettivo (con la penalità).
  *
  * Come si installa (2 minuti):
  *  1. Crea un nuovo Foglio Google (es. "Classifica Scervellamento") e tienilo PRIVATO.
@@ -38,7 +44,11 @@ var INTESTAZIONE_RISULTATI = [
   "Superato",
   "SetAssegnato",
   "AiutiUsati",
-  "Errori"
+  "Errori",
+  "PezziSistemati",
+  "Completato",
+  "TempoEffettivoMs",
+  "ImmagineAssegnata"
 ];
 
 // Classifica per giocatrice: prima le parole indovinate (desc), poi il tempo netto totale (asc).
@@ -65,7 +75,11 @@ var INTESTAZIONE_CLASSIFICA_GIOCHI = [
   "TempoFormattato",
   "SetAssegnato",
   "AiutiUsati",
-  "Timestamp"
+  "Timestamp",
+  "PezziSistemati",
+  "Completato",
+  "TempoEffettivoFormattato",
+  "ImmagineAssegnata"
 ];
 
 function setupFoglio() {
@@ -147,6 +161,7 @@ function doPost(e) {
     }
   }
 
+  var puzzle = data.pezziSistemati !== undefined || data.PezziSistemati !== undefined;
   var riga = [
     data.timestamp || new Date().toISOString(),
     giocatrice,
@@ -159,11 +174,16 @@ function doPost(e) {
     data.tempoFormattato || data.TempoFormattato || "",
     Number(data.punteggio || data.Punteggio || 0),
     data.statoInvio || "ricevuto",
-    _numOr_(data.paroleIndovinate, data.ParoleIndovinate, data.risposteEsatte, data.RisposteEsatte),
-    _siNo_(data.superato != null ? data.superato : data.Superato),
-    _numOr_(data.setAssegnato, data.SetAssegnato),
+    // Il puzzle non ha «parole»: la colonna resta vuota e non gonfia la classifica generale.
+    puzzle ? "" : _numOr_(data.paroleIndovinate, data.ParoleIndovinate, data.risposteEsatte, data.RisposteEsatte),
+    puzzle ? "" : _siNo_(data.superato != null ? data.superato : data.Superato),
+    puzzle ? "" : _numOr_(data.setAssegnato, data.SetAssegnato),
     _numOr_(data.aiutiUsati, data.AiutiUsati),
-    _numOr_(data.errori, data.Errori)
+    _numOr_(data.errori, data.Errori),
+    puzzle ? _numOr_(data.pezziSistemati, data.PezziSistemati) : "",
+    puzzle ? _siNo_(data.completato != null ? data.completato : data.Completato) : "",
+    puzzle ? _numOr_(data.tempoEffettivoMs, data.TempoEffettivoMs, data.tempoMs, data.TempoMs) : "",
+    puzzle ? _numOr_(data.immagineAssegnata, data.ImmagineAssegnata) : ""
   ];
   sheet.appendRow(riga);
   aggiornaClassifica();
@@ -203,10 +223,30 @@ function _confrontaClassifica_(a, b) {
   return String(a.ts) < String(b.ts) ? -1 : (String(a.ts) > String(b.ts) ? 1 : 0);
 }
 
+/**
+ * Ordine di classifica di una singola puntata. Per il Puzzle: completato (sì prima),
+ * tempo effettivo (asc), meno aiuti, chi ha inviato per primo. Per gli altri giochi come _confrontaClassifica_.
+ */
+function _confrontaPuntata_(a, b) {
+  if (a.puzzle && b.puzzle) {
+    if (a.completato !== b.completato) return a.completato ? -1 : 1;
+    if (a.tempoEffMs !== b.tempoEffMs) return a.tempoEffMs - b.tempoEffMs;
+    if (a.aiuti !== b.aiuti) return a.aiuti - b.aiuti;
+    return String(a.ts) < String(b.ts) ? -1 : (String(a.ts) > String(b.ts) ? 1 : 0);
+  }
+  return _confrontaClassifica_(a, b);
+}
+
 /** Legge una riga della scheda Risultati in un oggetto comodo. */
 function _leggiRiga_(row) {
-  var parole = (row[11] !== "" && row[11] !== undefined) ? Number(row[11]) : Number(row[5] || 0);
+  var puzzle = row[16] !== "" && row[16] !== undefined;
+  var parole = puzzle ? 0 : ((row[11] !== "" && row[11] !== undefined) ? Number(row[11]) : Number(row[5] || 0));
   return {
+    puzzle: puzzle,
+    pezzi: puzzle ? Number(row[16] || 0) : 0,
+    completato: puzzle && String(row[17] || "") === "sì",
+    tempoEffMs: puzzle ? Number(row[18] || row[7] || 0) : Number(row[7] || 0),
+    immagine: puzzle ? row[19] : "",
     ts: row[0],
     nome: String(row[1] || "").trim(),
     giocoId: String(row[2] || ""),
@@ -215,7 +255,7 @@ function _leggiRiga_(row) {
     tempoMs: Number(row[7] || 0),
     tempoFmt: row[8],
     punti: Number(row[9] || 0),
-    superato: String(row[12] || "") === "sì",
+    superato: !puzzle && String(row[12] || "") === "sì",
     set: row[13],
     aiuti: Number(row[14] || 0)
   };
@@ -248,7 +288,7 @@ function aggiornaClassifica() {
     x.parole += r.parole;
     x.superati += r.superato ? 1 : 0;
     x.giochi += 1;
-    x.tempoMs += r.tempoMs;
+    x.tempoMs += r.puzzle ? r.tempoEffMs : r.tempoMs;
     x.aiuti += r.aiuti;
     x.punti += r.punti;
     x.ts = r.ts;
@@ -271,8 +311,19 @@ function aggiornaClassifica() {
   });
   var righeGiochi = [];
   Object.keys(perGioco).sort().forEach(function (id) {
-    perGioco[id].sort(_confrontaClassifica_).forEach(function (r, i) {
-      righeGiochi.push([id, i + 1, r.nome, r.parole, r.superato ? "sì" : "no", r.tempoFmt || _formatMs_(r.tempoMs), r.set, r.aiuti, r.ts]);
+    perGioco[id].sort(_confrontaPuntata_).forEach(function (r, i) {
+      righeGiochi.push([
+        id, i + 1, r.nome,
+        r.puzzle ? "" : r.parole,
+        r.puzzle ? "" : (r.superato ? "sì" : "no"),
+        r.puzzle ? _formatMs_(r.tempoMs) : (r.tempoFmt || _formatMs_(r.tempoMs)),
+        r.puzzle ? "" : r.set,
+        r.aiuti, r.ts,
+        r.puzzle ? r.pezzi : "",
+        r.puzzle ? (r.completato ? "sì" : "no") : "",
+        r.puzzle ? _formatMs_(r.tempoEffMs) : "",
+        r.puzzle ? r.immagine : ""
+      ]);
     });
   });
   if (destGiochi.getLastRow() > 1) {
