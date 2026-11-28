@@ -52,12 +52,38 @@
     return "open";
   }
 
+  /** True solo durante la finestra ufficiale: opensAt inclusa, closesAt esclusa. */
+  function isInOfficialWindow(game, nowMs) {
+    var now = nowMs == null ? Date.now() : nowMs;
+    var opens = parseMs(game && game.opensAt);
+    var closes = parseMs(game && game.closesAt);
+    return Number.isFinite(opens) && Number.isFinite(closes) && now >= opens && now < closes;
+  }
+
+  /**
+   * Si registra in classifica solo una partita finita DENTRO la finestra ufficiale.
+   * Anteprima, modalità libera e «rigioca per prova» restano fuori.
+   */
+  function shouldRecordOfficial(game, nowMs, options) {
+    if (options && (options.freePlay || options.practice || options.preview || options.libera)) return false;
+    return isInOfficialWindow(game, nowMs);
+  }
+
+  function typeLabel(game) {
+    return (game && game.type === "bonus") ? "BONUS" : "NORMALE";
+  }
+
+  function typeLabelLunga(game) {
+    return (game && game.type === "bonus") ? "Bonus" : "Gioco normale";
+  }
+
   function statusLabel(status) {
     return {
       open: "Aperto",
       locked: "In arrivo",
       closed: "Puntata conclusa",
-      preview: "Anteprima"
+      preview: "Anteprima",
+      free: "Modalità libera"
     }[status] || status;
   }
 
@@ -404,6 +430,10 @@
       ? !!options.online
       : (typeof navigator === "undefined" ? true : navigator.onLine !== false);
 
+    if (result && (result.freePlay || result.libera || result.practice || result.anteprima)) {
+      return Promise.resolve({ ok: false, queued: false, rejected: true, reason: "free_play" });
+    }
+
     var payload = Object.assign({}, result);
     if (!payload.queueId) {
       payload = enqueuePending(storage, payload);
@@ -585,6 +615,10 @@
     STORAGE_KEYS: STORAGE_KEYS,
     FORMULE: FORMULE,
     getGameStatus: getGameStatus,
+    isInOfficialWindow: isInOfficialWindow,
+    shouldRecordOfficial: shouldRecordOfficial,
+    typeLabel: typeLabel,
+    typeLabelLunga: typeLabelLunga,
     statusLabel: statusLabel,
     formatTempo: formatTempo,
     formatCountdown: formatCountdown,

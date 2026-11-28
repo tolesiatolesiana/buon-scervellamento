@@ -24,6 +24,10 @@
  *  5. Copia l'URL della Web App e incollalo in config.js come sheetsEndpoint.
  *
  *  Quando aggiorni lo script: Distribuisci → Gestisci le distribuzioni → Versione nuova.
+ *
+ * I risultati arrivati fuori dalla finestra della puntata (prima di opensAt o
+ * da closesAt in poi), o marcati come modalità libera/prova, vengono rifiutati
+ * e non entrano in classifica.
  */
 
 var FOGLIO_RISULTATI = "Risultati";
@@ -84,6 +88,31 @@ var INTESTAZIONE_CLASSIFICA_GIOCHI = [
   "ImmagineAssegnata",
   "Stella"
 ];
+
+
+/** Finestre ufficiali delle puntate (stesse di config.js, Europe/Rome). */
+var FINESTRE_PUNTATE = {
+  "2026-12-03-bonus":   { opensAt: "2026-12-03T19:00:00+01:00", closesAt: "2026-12-03T21:00:00+01:00" },
+  "2026-12-05-normale": { opensAt: "2026-12-05T09:00:00+01:00", closesAt: "2026-12-06T23:00:00+01:00" },
+  "2026-12-09-bonus":   { opensAt: "2026-12-09T19:00:00+01:00", closesAt: "2026-12-09T21:00:00+01:00" },
+  "2026-12-11-normale": { opensAt: "2026-12-11T09:00:00+01:00", closesAt: "2026-12-13T23:00:00+01:00" },
+  "2026-12-16-bonus":   { opensAt: "2026-12-16T19:00:00+01:00", closesAt: "2026-12-16T21:00:00+01:00" },
+  "2026-12-18-normale": { opensAt: "2026-12-18T09:00:00+01:00", closesAt: "2026-12-20T23:00:00+01:00" },
+  "2026-12-22-bonus":   { opensAt: "2026-12-22T19:00:00+01:00", closesAt: "2026-12-22T21:00:00+01:00" },
+  "2026-12-24-normale": { opensAt: "2026-12-24T09:00:00+01:00", closesAt: "2026-12-27T23:00:00+01:00" },
+  "2026-12-29-bonus":   { opensAt: "2026-12-29T19:00:00+01:00", closesAt: "2026-12-29T21:00:00+01:00" },
+  "2026-12-31-normale": { opensAt: "2026-12-31T09:00:00+01:00", closesAt: "2026-12-31T23:00:00+01:00" }
+};
+
+function _inFinestra_(giocoId, timestamp) {
+  var win = FINESTRE_PUNTATE[giocoId];
+  if (!win) return true; /* gioco sconosciuto: non blocchiamo l'inserimento */
+  var ts = new Date(timestamp || "").getTime();
+  if (isNaN(ts)) ts = Date.now();
+  var opens = new Date(win.opensAt).getTime();
+  var closes = new Date(win.closesAt).getTime();
+  return ts >= opens && ts < closes;
+}
 
 function setupFoglio() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -152,6 +181,15 @@ function doPost(e) {
   var giocoId = String(data.gameId || data.GiocoID || "").trim();
   if (!giocatrice || !giocoId) {
     return _json_({ ok: false, error: "Dati incompleti (giocatrice o gioco mancanti)." });
+  }
+
+  var libera = data.freePlay || data.libera || data.practice || data.anteprima ||
+    data.FreePlay || data.Libera || data.Practice;
+  if (libera && String(libera) !== "false" && String(libera) !== "0") {
+    return _json_({ ok: false, rejected: true, error: "Modalità libera: il risultato non entra in classifica." });
+  }
+  if (!_inFinestra_(giocoId, data.timestamp || data.Timestamp)) {
+    return _json_({ ok: false, rejected: true, error: "Fuori dalla finestra della puntata: risultato non registrato." });
   }
 
   var last = sheet.getLastRow();

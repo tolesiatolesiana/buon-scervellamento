@@ -19,7 +19,8 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
   - *tempo e risposte*: `Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50)`
 - Coda offline: se non c'è rete (o manca ancora l'URL di Sheets) il risultato resta in locale con il messaggio *«Salvato in locale — verrà inviato appena torna la connessione»* e parte in automatico al ritorno online, oppure con **Sincronizza ora**.
 - PWA / Service Worker: dopo la prima apertura, gli asset restano in cache per giocare anche offline.
-- Modalità anteprima per te: aggiungi `?preview=1` all'indirizzo per aprire anche i giochi ancora chiusi.
+- I giochi futuri restano **bloccati** fino all'orario di apertura (anche aprendo il link diretto). Quelli già chiusi restano giocabili in **modalità libera** (per divertimento: il risultato non entra in classifica e non viene inviato al foglio).
+- Modalità anteprima per mostrare i giochi ai colleghi: aggiungi `?preview=scervella26` all'indirizzo (il codice è in `config.js`, campo `previewCode`). Le prove in anteprima non entrano in classifica.
 
 ## Come si prova (senza installare nulla)
 
@@ -32,7 +33,7 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
 2. Sul computer: `http://127.0.0.1:8080/`
    Sul telefono (stessa rete Wi-Fi): `http://<IP-del-computer>:8080/`
 3. Inserisci un nome, gioca a Memory e Impiccato, prova la pausa e la chiusura/riapertura della scheda.
-4. Per vedere i giochi ancora chiusi: `http://127.0.0.1:8080/?preview=1`
+4. Per vedere i giochi ancora chiusi in anteprima: `http://127.0.0.1:8080/?preview=scervella26`
 
 Quando la pubblicheremo, basterà caricare questa cartella su GitHub Pages, Netlify o un qualsiasi hosting statico e condividere il link sul forum.
 

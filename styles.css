@@ -1218,3 +1218,51 @@ body.is-playing footer { padding: 24px 8px 36px; }
 }
 .pz-guess-left { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .pz-reveal-original { margin: 0 0 6px; color: var(--muted); font-size: 0.95rem; }
+
+/* ——— Schermata iniziale, lucchetto, modalità libera ——— */
+.badge-type {
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 5px 10px;
+}
+.game-card.is-locked { opacity: 0.92; }
+.game-card.is-locked .btn:disabled { cursor: not-allowed; }
+.pregame-card {
+  padding: 20px 18px 24px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.pregame-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pregame-card h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  line-height: 1.15;
+}
+.pregame-window {
+  margin: 0 0 8px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--gold-soft);
+}
+.pregame-status, .pregame-lock { margin: 0 0 12px; color: var(--muted); }
+.pregame-howto-title { margin: 16px 0 8px; font-size: 1.05rem; }
+.pregame-howto { margin: 0 0 16px; padding-left: 1.15em; color: var(--text); }
+.pregame-howto li { margin: 0 0 8px; }
+.pregame-actions { justify-content: center; margin-top: 8px; }
+.free-banner {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gold);
+  background: rgba(232, 90, 79, 0.12);
+  color: var(--text);
+  font-weight: 600;
+  text-align: center;
+}
+.game-view.is-free .free-banner { margin: 8px 12px 0; }
+.game-head .badge-type { margin-right: 4px; flex-shrink: 0; }
+.pregame-card.is-locked { text-align: center; }
+.pregame-card.is-locked h2 { text-align: center; }

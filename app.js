@@ -22,12 +22,32 @@
     pausedByHide: false
   };
 
+  function previewCode() {
+    return String((config && config.previewCode) || "").trim();
+  }
+
   function isPreview() {
     try {
-      return new URLSearchParams(location.search).get("preview") === "1";
+      var v = new URLSearchParams(location.search).get("preview");
+      var code = previewCode();
+      return !!(code && v && v === code);
     } catch (e) {
-      return /(?:\?|&)preview=1\b/.test(location.search);
+      return false;
     }
+  }
+
+  function howToLines(game) {
+    if (game && Array.isArray(game.howTo) && game.howTo.length) return game.howTo;
+    var map = (config && config.howto) || {};
+    var list = map[game && game.engine];
+    return Array.isArray(list) && list.length
+      ? list
+      : ["Tocca Inizia quando sei pronta. Il cronometro parte da quel momento; in pausa il tempo non conta."];
+  }
+
+  function isFreePlayFor(game) {
+    if (state.freePlay) return true;
+    return !Core.isInOfficialWindow(game, nowMs());
   }
 
   function nowMs() {
@@ -102,6 +122,8 @@
   }
 
   function goHome() {
+    state.freePlay = false;
+    state.intent = "intro";
     location.hash = "#/";
   }
 
@@ -133,11 +155,14 @@
       var official = officialResult(game.id);
       var session = Core.loadGameSession(storage, game.id);
       var inProgress = session && session.engineState && !session.completed;
-      html += '<article class="game-card" data-id="' + escapeHtml(game.id) + '">';
+      html += '<article class="game-card' +
+        (status === "locked" ? " is-locked" : "") +
+        (status === "closed" ? " is-closed" : "") +
+        '" data-id="' + escapeHtml(game.id) + '">';
       html += '<div class="game-card-head">';
-      html += '<span class="badge badge-' + escapeHtml(game.type) + '">' +
-        (game.type === "bonus" ? "Bonus" : "Normale") + "</span>";
-      html += '<span class="badge badge-status badge-' + status + '">' + Core.statusLabel(status) + "</span>";
+      html += '<span class="badge badge-' + escapeHtml(game.type) + '">' + Core.typeLabel(game) + "</span>";
+      html += '<span class="badge badge-status badge-' + status + '">' +
+        (status === "locked" ? "🔒 In arrivo" : Core.statusLabel(status)) + "</span>";
       html += "</div>";
       html += "<h2>" + escapeHtml(game.title) + "</h2>";
       html += "<p>" + escapeHtml(game.subtitle || "") + "</p>";
@@ -160,28 +185,35 @@
           ? "Puzzle ricomposto: manca solo di indovinare il titolo"
           : "Partita in pausa · tempo netto " + Core.formatTempo((session.timer && session.timer.elapsedMs) || 0)) + "</p>";
       }
+      if (status === "closed") {
+        html += '<p class="meta">Modalità libera · per divertimento. I nuovi risultati non entrano in classifica.</p>';
+      }
       html += '<div class="game-card-actions">';
-      if (status === "open" || status === "preview") {
-        if (inProgress && !official) {
+      if (status === "locked") {
+        html += '<button type="button" class="btn" disabled>🔒 Ancora chiuso</button>';
+      } else if (status === "closed") {
+        if (official) {
+          html += '<button type="button" class="btn btn-primary" data-open="' +
+            escapeHtml(game.id) + '" data-view="result">Vedi il risultato</button>';
+        }
+        if (inProgress) {
           html += '<button type="button" class="btn btn-primary" data-open="' +
             escapeHtml(game.id) + '">▶ Riprendi</button>';
-        } else if (official) {
-          html += '<button type="button" class="btn btn-primary" data-open="' +
-            escapeHtml(game.id) + '">Vedi il risultato</button>';
-          html += '<button type="button" class="btn btn-ghost" data-replay="' +
-            escapeHtml(game.id) + '">Rigioca per prova</button>';
         } else {
-          html += '<button type="button" class="btn btn-primary" data-open="' +
-            escapeHtml(game.id) + '">Inizia a giocare</button>';
+          html += '<button type="button" class="btn ' + (official ? "btn-ghost" : "btn-primary") + '" data-open="' +
+            escapeHtml(game.id) + '" data-view="free">Gioca per divertimento</button>';
         }
-      } else if (status === "locked") {
-        html += '<button type="button" class="btn" disabled>Ancora chiuso</button>';
+      } else if (inProgress && !official) {
+        html += '<button type="button" class="btn btn-primary" data-open="' +
+          escapeHtml(game.id) + '">▶ Riprendi</button>';
+      } else if (official) {
+        html += '<button type="button" class="btn btn-primary" data-open="' +
+          escapeHtml(game.id) + '" data-view="result">Vedi il risultato</button>';
+        html += '<button type="button" class="btn btn-ghost" data-replay="' +
+          escapeHtml(game.id) + '">Rigioca per prova</button>';
       } else {
-        html += '<button type="button" class="btn" disabled>Puntata conclusa</button>';
-        if (official) {
-          html += '<button type="button" class="btn btn-ghost" data-open="' +
-            escapeHtml(game.id) + '">Vedi il risultato</button>';
-        }
+        html += '<button type="button" class="btn btn-primary" data-open="' +
+          escapeHtml(game.id) + '">Inizia a giocare</button>';
       }
       html += "</div></article>";
     });
@@ -192,10 +224,10 @@
       var replay = ev.target.closest("[data-replay]");
       if (open) {
         ev.preventDefault();
-        startOrResume(open.getAttribute("data-open"), false);
+        startOrResume(open.getAttribute("data-open"), false, open.getAttribute("data-view") || "intro");
       } else if (replay) {
         ev.preventDefault();
-        startOrResume(replay.getAttribute("data-replay"), true);
+        startOrResume(replay.getAttribute("data-replay"), true, "intro");
       }
     };
     updateCountdowns();
@@ -214,7 +246,8 @@
       if (status === "locked") {
         el.textContent = "Si sblocca tra " + Core.formatCountdown(opens - now);
       } else if (status === "open" || status === "preview") {
-        el.textContent = "Chiude tra " + Core.formatCountdown(closes - now);
+        var prefix = el.getAttribute("data-countdown-kind") === "close" ? "Puntata aperta · chiude tra " : "Chiude tra ";
+        el.textContent = prefix + Core.formatCountdown(closes - now);
       } else {
         el.textContent = "Puntata conclusa";
       }
@@ -230,17 +263,18 @@
     window.__afterName = cb;
   }
 
-  function startOrResume(gameId, forceReplay) {
+  function startOrResume(gameId, forceReplay, view) {
     ensureNameThen(function () {
       var game = findGame(gameId);
       if (!game) return;
       var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
-      if (status === "locked" || status === "closed") {
-        if (!(status === "closed" && officialResult(gameId))) return;
-      }
+      if (status === "locked") return;
       if (forceReplay) {
         Core.clearGameSession(storage, gameId);
       }
+      var realOpen = Core.isInOfficialWindow(game, nowMs());
+      state.intent = view || "intro";
+      state.freePlay = !realOpen || !!(forceReplay && officialResult(gameId)) || view === "free";
       goGame(gameId);
     });
   }
@@ -262,8 +296,106 @@
       timer: state.timer.toState(),
       engineState: engineState,
       completed: !!(extra && extra.completed),
-      paused: !state.timer.isRunning()
+      paused: !state.timer.isRunning(),
+      freePlay: !!state.freePlay
     }, extra || {}));
+  }
+
+  function renderLocked(game) {
+    main.innerHTML =
+      '<div class="game-view pregame">' +
+        '<div class="game-head">' +
+          '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+        "</div>" +
+        '<div class="board-wrap pregame-card is-locked">' +
+          '<div class="pregame-badges">' +
+            '<span class="badge badge-type badge-' + escapeHtml(game.type) + '">' + Core.typeLabel(game) + "</span>" +
+            '<span class="badge badge-status badge-locked">🔒 In arrivo</span>' +
+          "</div>" +
+          "<h2>" + escapeHtml(game.title) + "</h2>" +
+          '<p class="pregame-window">' + escapeHtml(Core.formatWindow(game)) + "</p>" +
+          '<p class="pregame-lock">Questo gioco si sblocca in automatico all\'orario della puntata. Fino ad allora resta chiuso per tutte.</p>' +
+          '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>' +
+          '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
+            '<button type="button" class="btn btn-primary" id="btn-back-locked">Torna alla home</button>' +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    $("btn-back").addEventListener("click", goHome);
+    $("btn-back-locked").addEventListener("click", goHome);
+    updateCountdowns();
+  }
+
+  function renderPregame(game, info) {
+    info = info || {};
+    var status = info.status || Core.getGameStatus(game, nowMs(), { preview: state.preview });
+    var official = info.official;
+    var session = info.session;
+    var inProgress = session && session.engineState && !session.completed;
+    var free = isFreePlayFor(game) || status === "closed" || status === "preview";
+    var lines = howToLines(game);
+    var statusHtml;
+    if (status === "closed") {
+      statusHtml = '<p class="pregame-status" id="pregame-status">Puntata conclusa · Modalità libera per divertimento. Il risultato <strong>non entra in classifica</strong>.</p>';
+    } else if (status === "preview" || !Core.isInOfficialWindow(game, nowMs())) {
+      statusHtml = '<p class="pregame-status" id="pregame-status">Anteprima · la puntata si apre il ' +
+        escapeHtml(Core.formatWindow(game)) + ". Questa prova <strong>non entra in classifica</strong>.</p>";
+    } else {
+      statusHtml = '<p class="pregame-status countdown" id="pregame-status" data-countdown="' +
+        escapeHtml(game.id) + '" data-countdown-kind="close"></p>';
+    }
+    var startLabel = inProgress ? "▶ Riprendi" : (free && status === "closed" ? "Gioca per divertimento" : "Inizia");
+    var progressNote = inProgress
+      ? '<p class="meta">Hai una partita in corso. Tempo netto finora: ' +
+        escapeHtml(Core.formatTempo((session.timer && session.timer.elapsedMs) || 0)) +
+        ". Il cronometro riparte quando tocchi Riprendi.</p>"
+      : "";
+    var officialBlock = official
+      ? '<p class="meta">Hai già un risultato ufficiale di questa puntata. Puoi consultarlo; una nuova partita ' +
+        (status === "closed" ? "è solo per divertimento e non cambia la classifica." : "di prova non sovrascrive il punteggio ufficiale.") + "</p>" +
+        '<button type="button" class="btn btn-ghost" id="btn-vedi-ufficiale">Vedi il risultato ufficiale</button>'
+      : "";
+    main.innerHTML =
+      '<div class="game-view pregame">' +
+        '<div class="game-head">' +
+          '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+        "</div>" +
+        '<div class="board-wrap pregame-card' + (free ? " is-free" : "") + '">' +
+          '<div class="pregame-badges">' +
+            '<span class="badge badge-type badge-' + escapeHtml(game.type) + '">' + Core.typeLabel(game) + "</span>" +
+            '<span class="badge badge-status badge-' + status + '">' +
+              (status === "closed" ? "Puntata conclusa" : status === "preview" ? "Anteprima" : "Puntata aperta") +
+            "</span>" +
+          "</div>" +
+          "<h2>" + escapeHtml(game.title) + "</h2>" +
+          '<p class="pregame-window">' + escapeHtml(Core.formatWindow(game)) + "</p>" +
+          statusHtml +
+          (free ? '<div class="free-banner">Modalità libera · per divertimento. Il risultato <strong>non entra in classifica</strong> e non viene inviato al foglio.</div>' : "") +
+          '<h3 class="pregame-howto-title">Come si gioca</h3>' +
+          "<ul class=\"pregame-howto\">" +
+            lines.map(function (t) { return "<li>" + escapeHtml(t) + "</li>"; }).join("") +
+          "</ul>" +
+          progressNote +
+          officialBlock +
+          '<div class="modal-actions pregame-actions">' +
+            '<button type="button" class="btn btn-primary" id="btn-inizia">' + startLabel + "</button>" +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    $("btn-back").addEventListener("click", goHome);
+    if ($("btn-vedi-ufficiale")) {
+      $("btn-vedi-ufficiale").addEventListener("click", function () {
+        renderResult(game, official, { already: true });
+      });
+    }
+    $("btn-inizia").addEventListener("click", function () {
+      state.intent = "play";
+      state.freePlay = free;
+      beginPlay(game, { official: official, session: Core.loadGameSession(storage, game.id), status: status });
+    });
+    updateCountdowns();
+    if (state.countdownId) clearInterval(state.countdownId);
+    state.countdownId = setInterval(updateCountdowns, 1000);
   }
 
   function renderGame(gameId) {
@@ -272,26 +404,37 @@
     var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
     var official = officialResult(game.id);
     var session = Core.loadGameSession(storage, game.id);
+    var intent = state.intent || "intro";
+    state.intent = "intro";
 
-    if (official && session && session.completed) {
-      teardownGame();
-      state.view = "game";
-      state.game = game;
-      document.body.classList.add("is-playing");
+    teardownGame();
+    state.view = "game";
+    state.game = game;
+    document.body.classList.add("is-playing");
+
+    if (status === "locked") {
+      renderLocked(game);
+      return;
+    }
+    if (intent === "result" && official) {
       renderResult(game, official, { already: true });
       return;
     }
+    if (intent !== "play") {
+      renderPregame(game, { official: official, session: session, status: status });
+      return;
+    }
 
-    if (status === "locked") { goHome(); return; }
-    if (status === "closed" && official) {
-      renderResult(game, official, { already: true });
-      return;
-    }
-    if (status === "closed") {
-      /* Puntata conclusa: niente nuove partite né riprese. */
-      goHome();
-      return;
-    }
+    beginPlay(game, { official: official, session: session, status: status });
+  }
+
+  function beginPlay(game, info) {
+    info = info || {};
+    var official = info.official;
+    var session = info.session;
+    var status = info.status || Core.getGameStatus(game, nowMs(), { preview: state.preview });
+    state.game = game;
+    state.freePlay = isFreePlayFor(game) || status === "closed" || status === "preview";
 
     var engine = (window.GameEngines || {})[game.engine];
     if (!engine || typeof engine.mount !== "function") {
@@ -308,9 +451,13 @@
     state.timer = Core.TimerEngine.fromState(savedTimer || { elapsedMs: 0 });
 
     main.innerHTML =
-      '<div class="game-view">' +
+      '<div class="game-view' + (state.freePlay ? " is-free" : "") + '">' +
+        (state.freePlay
+          ? '<div class="free-banner" id="free-banner">Modalità libera · per divertimento. Il risultato <strong>non entra in classifica</strong> e non viene inviato al foglio.</div>'
+          : "") +
         '<div class="game-head">' +
           '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+          '<span class="badge badge-type badge-' + escapeHtml(game.type) + '">' + Core.typeLabel(game) + "</span>" +
           "<h2>" + escapeHtml(game.title) + "</h2>" +
           '<div class="timer-box">' +
             '<span class="timer-readout" id="timer-readout">' + Core.formatTempo(state.timer.getElapsedMs()) + "</span>" +
@@ -366,15 +513,17 @@
     startTicker();
 
     if (shouldPromptResume) {
-      setPaused(true, "resume-prompt");
-      openResumeModal(game, session);
+      /* Già confermato dalla schermata iniziale: niente secondo modal. */
+      if (state.timer && !state.timer.isStopped()) state.timer.start();
+      setPaused(false);
+      persistSession({ paused: false, freePlay: !!state.freePlay });
     } else if (engine.ready === false) {
       /* scaffold: no auto-start of a competitive timer, but keep it ready */
       state.timer.start();
-      persistSession();
+      persistSession({ freePlay: !!state.freePlay });
     } else {
       state.timer.start();
-      persistSession();
+      persistSession({ freePlay: !!state.freePlay });
       setPaused(false);
     }
   }
@@ -432,26 +581,7 @@
     $("modal-riprendi").hidden = true;
   }
 
-  function onGameComplete(score) {
-    if (!state.game || !state.timer) return;
-    if (Core.getGameStatus(state.game, nowMs(), { preview: state.preview }) === "closed") {
-      /* La puntata si è chiusa mentre giocavi: nessun invio ufficiale. */
-      state.timer.stop();
-      persistSession({ completed: true, score: score });
-      main.innerHTML =
-        '<div class="game-view"><div class="board-wrap result-card">' +
-        "<h3>Puntata conclusa</h3>" +
-        "<p>Il tempo a disposizione per questa puntata è finito prima che tu terminassi: il risultato non viene registrato.</p>" +
-        '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
-        '<button type="button" class="btn btn-primary" id="btn-back-closed">Torna alla home</button></div></div></div>';
-      $("btn-back-closed").addEventListener("click", goHome);
-      return;
-    }
-    state.timer.stop();
-    persistSession({ completed: true, score: score });
-    var wrap = $("board-wrap");
-    if (wrap) wrap.classList.remove("is-paused");
-
+  function buildResultFromScore(score) {
     var result = {
       timestamp: new Date().toISOString(),
       playerName: playerName(),
@@ -492,9 +622,41 @@
       result.stella = !!score.stella;
       result.tentativiTitolo = score.tentativiTitolo || 0;
     }
+    return result;
+  }
 
+  function onGameComplete(score) {
+    if (!state.game || !state.timer) return;
+    state.timer.stop();
+    var wrap = $("board-wrap");
+    if (wrap) wrap.classList.remove("is-paused");
+    var result = buildResultFromScore(score);
+    var record = Core.shouldRecordOfficial(state.game, nowMs(), { freePlay: state.freePlay });
+
+    if (!record) {
+      persistSession({ completed: true, score: result, freePlay: true });
+      if (!state.freePlay && !Core.isInOfficialWindow(state.game, nowMs())) {
+        main.innerHTML =
+          '<div class="game-view"><div class="board-wrap result-card">' +
+          "<h3>Puntata conclusa</h3>" +
+          "<p>Il tempo a disposizione per questa puntata è finito prima che tu terminassi: il risultato non viene registrato in classifica.</p>" +
+          '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
+          '<button type="button" class="btn btn-primary" id="btn-back-closed">Torna alla home</button>' +
+          '<button type="button" class="btn btn-ghost" id="btn-libera-closed">Gioca per divertimento</button>' +
+          "</div></div></div>";
+        $("btn-back-closed").addEventListener("click", goHome);
+        $("btn-libera-closed").addEventListener("click", function () {
+          startOrResume(state.game.id, true, "free");
+        });
+        return;
+      }
+      renderResult(state.game, result, { freePlay: true, lastPractice: result });
+      refreshChrome();
+      return;
+    }
+
+    persistSession({ completed: true, score: result });
     var official = Core.saveOfficialResult(storage, result);
-    var toSend = official.isOfficial ? official.result : official.result;
     var usedOfficial = official.isOfficial;
 
     if (usedOfficial) {
@@ -518,8 +680,11 @@
     flags = flags || {};
     var pending = Core.listPending(storage).some(function (x) { return x.gameId === game.id && x.playerName === playerName(); });
     var endpoint = (config.sheetsEndpoint || "").trim();
+    var free = !!flags.freePlay;
     var statusHtml;
-    if (!endpoint) {
+    if (free) {
+      statusHtml = '<div class="sync-banner">Modalità libera: questo risultato <strong>non è stato inviato</strong> e <strong>non entra in classifica</strong>.</div>';
+    } else if (!endpoint) {
       statusHtml = '<div class="sync-banner">Salvato in locale — verrà inviato alla classifica appena incollerai l\'URL di Google Sheets in config.js e toccherai «Sincronizza ora».</div>';
     } else if (pending || navigator.onLine === false) {
       statusHtml = '<div class="sync-banner">Salvato in locale — verrà inviato appena torna la connessione. <button type="button" class="btn btn-primary" id="btn-sync-result">Sincronizza ora</button></div>';
@@ -527,14 +692,22 @@
       statusHtml = '<div class="sync-banner is-ok">Punteggio ufficiale salvato e pronto per la classifica privata.</div>';
     }
 
-    var practiceNote = flags.practice
+    var practiceNote = free
+      ? "<p>Questa partita era per divertimento: la classifica non viene aggiornata" +
+        (officialResult(game.id) && !flags.freeIsOfficial ? " e il tuo risultato ufficiale resta quello già salvato" : "") +
+        ".</p>"
+      : flags.practice
       ? "<p>Questa era una prova: il punteggio ufficiale resta il primo inviato.</p>"
       : (flags.already && !flags.justSent ? "<p>Hai già completato questo gioco: ecco il punteggio ufficiale.</p>" : "");
 
     main.innerHTML =
-      '<div class="game-view">' +
+      '<div class="game-view' + (free ? " is-free" : "") + '">' +
+        (free
+          ? '<div class="free-banner" id="free-banner">Modalità libera · per divertimento. Il risultato <strong>non entra in classifica</strong> e non viene inviato al foglio.</div>'
+          : "") +
         '<div class="game-head">' +
           '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+          '<span class="badge badge-type badge-' + escapeHtml(game.type) + '">' + Core.typeLabel(game) + "</span>" +
           "<h2>" + escapeHtml(game.title) + "</h2>" +
         "</div>" +
         '<div class="board-wrap result-card">' +
@@ -577,6 +750,12 @@
           statusHtml +
           '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
             '<button type="button" class="btn btn-primary" id="btn-back-2">Torna alla home</button>' +
+            (function () {
+              var st = Core.getGameStatus(game, nowMs(), { preview: state.preview });
+              if (st === "locked") return "";
+              var lab = st === "closed" || free ? "Gioca per divertimento" : "Rigioca per prova";
+              return '<button type="button" class="btn btn-ghost" id="btn-libera-result">' + lab + "</button>";
+            })() +
           "</div>" +
         "</div>" +
       "</div>";
@@ -584,6 +763,12 @@
     $("btn-back-2").addEventListener("click", goHome);
     var syncBtn = $("btn-sync-result");
     if (syncBtn) syncBtn.addEventListener("click", function () { syncNow(); });
+    var liberaBtn = $("btn-libera-result");
+    if (liberaBtn) {
+      liberaBtn.addEventListener("click", function () {
+        startOrResume(game.id, true, "free");
+      });
+    }
   }
 
   function syncNow() {

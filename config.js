@@ -24,7 +24,9 @@
  * Se resta vuoto, i punteggi si salvano in locale e restano in coda
  * finché non lo configuri (e torna la connessione).
  *
- * Anteprima per i colleghi prima del 3 dicembre: aggiungi ?preview=1 all'URL.
+ * Anteprima per mostrare i giochi ai colleghi prima del 3 dicembre:
+ *   aggiungi ?preview=scervella26 all'URL (il codice è in previewCode, qui sotto).
+ * Le partite fatte in anteprima o dopo la chiusura NON entrano in classifica.
  */
 
 /**
@@ -205,6 +207,41 @@ window.PiattaformaConfig = {
   timezone: "Europe/Rome",
   sheetsEndpoint: "",
   maxGiocatrici: 30,
+  /* Codice dell'anteprima: ?preview=<questo>. Non usare 1: troppo facile da indovinare. */
+  previewCode: "scervella26",
+  /* «Come si gioca» sulla schermata iniziale, per motore (si può sovrascrivere sul singolo gioco con howTo). */
+  howto: {
+    impiccato: [
+      "Un giro da 5 nomi di cinema e musica d'Asia: si giocano tutti e 5, anche se ne sbagli qualcuno. Con almeno 3 indovinati superi il turno.",
+      "Per ogni nome hai 6 errori. Dopo 2 risposte intere sbagliate si accende AIUTO: svela una lettera e si ricarica ogni minuto di tempo netto.",
+      "In classifica contano le parole indovinate e, a parità, il tempo netto più breve (la pausa non conta)."
+    ],
+    puzzle: [
+      "L'immagine si frantuma in 30 pezzi magnetici: vicino al loro posto si agganciano da soli. Hai anche un pulsante AIUTO (max 5, con 60 secondi di penalità ciascuno).",
+      "A puzzle ricomposto il tempo si ferma: compare un indizio e hai 3 tentativi per dire di che drama si tratta. Se indovini prendi una stella ⭐.",
+      "In classifica conta prima la stella, poi il tempo effettivo (tempo netto + penalità degli aiuti)."
+    ],
+    memory: [
+      "Trova tutte le coppie di icone sul tabellone. Il cronometro corre solo mentre giochi: in pausa il tabellone si nasconde.",
+      "In classifica conta il tempo netto: più sei veloce, meglio è."
+    ],
+    rubik: [
+      "Un cubo veloce su colori, film e pop d'Asia. I contenuti di questa puntata arriveranno a breve: intanto puoi già leggere le regole e provare la schermata.",
+      "È un gioco BONUS: pensato per chiudersi in due ore. In classifica conterà il tempo netto."
+    ],
+    crittogramma: [
+      "Decifra un messaggio nascosto tra drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
+      "È un gioco NORMALE: hai più giorni per pensarci. In classifica conteranno le risposte e il tempo netto."
+    ],
+    musica: [
+      "Ascolta e indovina l'OST o il brano (K-pop, C-pop, J-pop). I contenuti di questa puntata arriveranno a breve.",
+      "In classifica conteranno le risposte e il tempo netto (la pausa non conta)."
+    ],
+    cruciverba: [
+      "Un cruciverba su drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
+      "È un gioco da fare con calma: in classifica conteranno le risposte e il tempo netto."
+    ]
+  },
   games: [
     {
       id: "2026-12-03-bonus",

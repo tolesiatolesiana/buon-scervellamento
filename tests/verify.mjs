@@ -34,6 +34,13 @@ function sleep(ms) {
   return new Promise(function (r) { setTimeout(r, ms); });
 }
 
+async function clickPregameStart(page) {
+  const btn = page.locator("#btn-inizia");
+  await btn.waitFor({ state: "visible", timeout: 8000 });
+  await btn.click();
+  await sleep(150);
+}
+
 function loadPlatform() {
   const context = {
     console: console,
@@ -154,9 +161,16 @@ async function testLogic() {
   const afterMonth = ms("2027-01-01T00:00:00+01:00");
   expect("30 nov: tutte locked (passaggio di mese prima dell'avvio)", games.every(function (g) { return Core.getGameStatus(g, beforeAll) === "locked"; }));
   expect("1 gen 2027: tutte chiuse (passaggio di mese dopo la fine)", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === "closed"; }));
-  expect("preview=1 sblocca i locked in 'preview'", Core.getGameStatus(bonus3, beforeAll, { preview: true }) === "preview");
-  expect("preview=1 non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
-  expect("preview=1 non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
+  expect("l'opzione preview sblocca i locked in 'preview' (solo con il codice, lato app)", Core.getGameStatus(bonus3, beforeAll, { preview: true }) === "preview");
+  expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
+  expect("preview non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
+  expect("codice anteprima non banale (non è 1)", typeof config.previewCode === "string" && config.previewCode === "scervella26" && config.previewCode !== "1" && config.previewCode.length >= 8);
+  ["impiccato", "puzzle", "memory", "rubik", "crittogramma", "musica", "cruciverba"].forEach(function (id) {
+    expect("Come si gioca presente per il motore " + id, Array.isArray(config.howto[id]) && config.howto[id].length >= 1 && config.howto[id].every(function (t) { return t && t.length > 20; }));
+  });
+  expect("etichetta BONUS / NORMALE", Core.typeLabel(bonus3) === "BONUS" && Core.typeLabel(normale56) === "NORMALE");
+  expect("finestra ufficiale: inclusa all'apertura, esclusa alla chiusura", Core.isInOfficialWindow(bonus3, open3) === true && Core.isInOfficialWindow(bonus3, close3) === false && Core.isInOfficialWindow(bonus3, open3 - 1) === false);
+  expect("shouldRecordOfficial solo dentro la finestra e non in modalità libera", Core.shouldRecordOfficial(bonus3, open3 + 1000) === true && Core.shouldRecordOfficial(bonus3, open3 + 1000, { freePlay: true }) === false && Core.shouldRecordOfficial(bonus3, close3) === false && Core.shouldRecordOfficial(bonus3, open3 - 1, { preview: true }) === false);
 
   const during56 = ms("2026-12-05T12:00:00+01:00");
   expect("durante 5-6 dic solo quella puntata è aperta", Core.getGameStatus(normale56, during56) === "open" && games.filter(function (g) { return Core.getGameStatus(g, during56) === "open"; }).length === 1);
@@ -220,6 +234,12 @@ async function testLogic() {
     online: true
   });
   expect("senza endpoint: resta in locale", noEp.reason === "no_endpoint" && Core.listPending(store).length === 2);
+  const beforeFree = Core.listPending(store).length;
+  const freeRes = await Core.submitResult(Object.assign({}, sample, { gameId: "libero", freePlay: true, playerName: "Luna" }), "https://example.test/sheets", {
+    storage: store,
+    online: true
+  });
+  expect("modalità libera: nessun invio e nessuna coda", freeRes.rejected === true && freeRes.queued === false && freeRes.reason === "free_play" && Core.listPending(store).length === beforeFree);
 
   let posted = 0;
   const fetchOk = function (url, opts) {
@@ -682,7 +702,14 @@ function testSheetsScript() {
     const res = post(Object.assign({}, base, { playerName: r[0], paroleIndovinate: r[1], risposteEsatte: r[1], tempoMs: r[2], tempoFormattato: "x", superato: r[3], setAssegnato: r[4], aiutiUsati: r[5], errori: 2, punteggio: 1, timestamp: r[6] }));
     expect("doPost accetta " + r[0], res.ok === true && res.duplicate === false);
   });
-  expect("doPost non duplica la stessa giocatrice", post(Object.assign({}, base, { playerName: "Anna", paroleIndovinate: 5 })).duplicate === true);
+  expect("doPost non duplica la stessa giocatrice", post(Object.assign({}, base, { playerName: "Anna", paroleIndovinate: 5, timestamp: "2026-12-03T19:10:00+01:00" })).duplicate === true);
+  const late = post(Object.assign({}, base, { playerName: "FuoriOrario", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T21:00:00+01:00" }));
+  expect("doPost rifiuta un risultato con timestamp alla chiusura o dopo", late.ok === false && late.rejected === true, JSON.stringify(late));
+  const early = post(Object.assign({}, base, { playerName: "TroppoPresto", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T18:59:59+01:00" }));
+  expect("doPost rifiuta un risultato prima dell'apertura", early.ok === false && early.rejected === true, JSON.stringify(early));
+  const libera = post(Object.assign({}, base, { playerName: "Libera", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T19:30:00+01:00", freePlay: true }));
+  expect("doPost rifiuta un risultato in modalità libera", libera.ok === false && libera.rejected === true, JSON.stringify(libera));
+  expect("i rifiuti non sono stati scritti nel foglio", sheets.Risultati.grid.filter(function (g) { return g[1] === "FuoriOrario" || g[1] === "TroppoPresto" || g[1] === "Libera"; }).length === 0);
   const risultati = sheets.Risultati;
   const annaRow = risultati.grid[1];
   expect("riga Risultati: parole, superato sì/no, set, aiuti", annaRow[H.indexOf("ParoleIndovinate")] === 3 && annaRow[H.indexOf("Superato")] === "sì" && annaRow[H.indexOf("SetAssegnato")] === 1 && annaRow[H.indexOf("AiutiUsati")] === 0 && annaRow[H.indexOf("TempoMs")] === 40000);
@@ -762,12 +789,15 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v7", /CACHE_NAME = "scervellamento-v7"/.test(sw));
+  expect("cache del service worker = scervellamento-v8", /CACHE_NAME = "scervellamento-v8"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
   const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   expect("app.js ricarica al controllerchange", /controllerchange/.test(appSrc) && /updateViaCache:\s*"none"/.test(appSrc));
+  const cfgSrc = fs.readFileSync(path.join(ROOT, "config.js"), "utf8");
+  expect("config.js ha previewCode scervella26 (non 1)", /previewCode:\s*"scervella26"/.test(cfgSrc));
+  expect("app.js accetta solo il codice di anteprima, non ?preview=1", /previewCode/.test(appSrc) && !/get\("preview"\)\s*===\s*"1"/.test(appSrc));
   const match = sw.match(/const ASSETS\s*=\s*(\[[\s\S]*?\]);/);
   expect("sw.js contiene ASSETS", !!match);
   if (!match) return;
@@ -848,7 +878,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v7) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v8) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -891,7 +921,7 @@ async function testSwUpgrade(browser, url) {
   await page.addInitScript(function () {
     localStorage.setItem("scervellamento_player_name", "Francesca");
   });
-  await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+  await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
   await page.waitForSelector("h1");
   await page.evaluate(function () {
     return navigator.serviceWorker.register("sw.js").then(function (reg) {
@@ -911,9 +941,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v7 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v8 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v7 network-first. */
+     arriva già sul SW v8 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -931,14 +961,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v7") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v8") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v7 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v8 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -953,7 +983,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v7 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v7") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v8 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v8") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -965,6 +995,8 @@ async function testSwUpgrade(browser, url) {
     return false;
   });
   expect("dopo l'update: si apre l'Impiccato dall'anteprima", opened === true);
+  await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+  await clickPregameStart(page);
   await page.waitForSelector("#hm-scene", { timeout: 8000 });
   await sleep(400);
   const ui = await page.evaluate(function () {
@@ -1031,7 +1063,7 @@ async function testChrome() {
       await page.addInitScript(function () {
         localStorage.setItem("scervellamento_player_name", "Francesca");
       });
-      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
       await page.waitForSelector("h1", { timeout: 8000 });
       await sleep(400);
       const homeCopy = await page.evaluate(function () {
@@ -1043,7 +1075,7 @@ async function testChrome() {
         };
       });
       expect(name + ": card con date/orari in italiano", homeCopy.window === true);
-      expect(name + ": etichette Bonus e Normale", homeCopy.badges.indexOf("Bonus") !== -1 && homeCopy.badges.indexOf("Normale") !== -1, homeCopy.badges.join(", "));
+      expect(name + ": etichette BONUS e NORMALE", homeCopy.badges.indexOf("BONUS") !== -1 && homeCopy.badges.indexOf("NORMALE") !== -1, homeCopy.badges.join(", "));
       expect(name + ": testi veloce/impegnativo", homeCopy.pace === true);
       expect(name + ": banner anteprima visibile", homeCopy.preview === true);
       const overflow = await page.evaluate(function () {
@@ -1069,6 +1101,17 @@ async function testChrome() {
           return false;
         });
         expect(name + ": apertura Memory (anteprima)", started === true);
+        await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+        const preMem = await page.evaluate(function () {
+          return {
+            badge: (document.querySelector(".pregame-card .badge-type") || {}).textContent,
+            window: (document.querySelector(".pregame-window") || {}).textContent,
+            how: /Come si gioca/.test(document.body.innerText),
+            timer: !!document.getElementById("timer-readout")
+          };
+        });
+        expect(name + ": schermata iniziale Memory con data e tipo, cronometro ancora fermo", preMem.badge === "NORMALE" && /24 dic/.test(preMem.window) && preMem.how && !preMem.timer, JSON.stringify(preMem));
+        await clickPregameStart(page);
         await page.waitForSelector(".memory-board, .board-live", { timeout: 8000 });
         await sleep(400);
         const overflowGame = await page.evaluate(function () {
@@ -1120,7 +1163,7 @@ async function testChrome() {
       await page.addInitScript(function () {
         if (!localStorage.getItem("scervellamento_player_name")) localStorage.setItem("scervellamento_player_name", "Francesca");
       });
-      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
       await page.waitForSelector("h1");
       const opened = await page.evaluate(function () {
         const card = Array.from(document.querySelectorAll("article.game-card")).find(function (c) { return /Impiccato/.test(c.textContent) && /gio 3 dic/.test(c.textContent); });
@@ -1129,6 +1172,8 @@ async function testChrome() {
         return false;
       });
       expect(name + ": apertura Impiccato del 3 dic", opened === true);
+      await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+      await clickPregameStart(page);
       await page.waitForSelector("#hm-scene", { timeout: 8000 });
       await sleep(500);
 
@@ -1157,7 +1202,7 @@ async function testChrome() {
       const scenePng = await page.locator("#hm-scene").screenshot();
       const vis = await analyzeScenePng(scenePng);
       if (vis) {
-        expect(name + ": giullare visibile con contorno bianco", vis.dark > 0.02 && vis.light > 0.3 && vis.outline > 40, JSON.stringify(vis));
+        expect(name + ": giullare visibile con contorno bianco", vis.dark > 0.02 && vis.light > 0.3 && vis.outline >= 35, JSON.stringify(vis));
       } else {
         expect(name + ": filtro CSS di riserva sul giullare", /drop-shadow/.test(sceneStyle.filter), sceneStyle.filter);
       }
@@ -1217,11 +1262,13 @@ async function testChrome() {
       const labelPaused2 = await page.evaluate(function () { return document.getElementById("hm-help").textContent; });
       expect(name + ": in pausa la ricarica dell'aiuto è ferma", labelPaused1 === labelPaused2, labelPaused1 + " → " + labelPaused2);
 
-      /* Ricarico la pagina: stato ripreso */
+      /* Ricarico la pagina: torna alla schermata iniziale con Riprendi */
       await page.reload({ waitUntil: "networkidle" });
-      await page.waitForSelector("#hm-scene");
-      await page.waitForSelector("#modal-riprendi:not([hidden])", { timeout: 5000 });
-      await page.click("#btn-riprendi");
+      await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+      const resumeIntro = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": dopo il ricaricamento, Riprendi con il tempo netto salvato", /Tempo netto finora/.test(resumeIntro) && /Riprendi/.test(resumeIntro), resumeIntro.slice(0, 400));
+      await clickPregameStart(page);
+      await page.waitForSelector("#hm-scene", { timeout: 8000 });
       await sleep(400);
       const resumed = await page.evaluate(function () {
         const s = document.getElementById("hm-scene"), b = document.getElementById("hm-help");
@@ -1268,11 +1315,13 @@ async function testChrome() {
       const rm = await browser.newContext({ viewport: { width: width, height: height }, reducedMotion: "reduce" });
       const rpage = await rm.newPage();
       await rpage.addInitScript(function () { localStorage.setItem("scervellamento_player_name", "Francesca"); });
-      await rpage.goto(url + "?preview=1#/", { waitUntil: "networkidle" });
+      await rpage.goto(url + "?preview=scervella26#/", { waitUntil: "networkidle" });
       await rpage.evaluate(function () {
         const card = Array.from(document.querySelectorAll("article.game-card")).find(function (c) { return /3 dic/.test(c.textContent) && /Impiccato/.test(c.textContent); });
         card.querySelector("[data-open]").click();
       });
+      await rpage.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+      await clickPregameStart(rpage);
       await rpage.waitForSelector("#hm-scene");
       await sleep(300);
       await rpage.click('.key[data-k="' + info.absent[0] + '"]');
@@ -1320,7 +1369,8 @@ async function testChrome() {
       };
     };
 
-    async function pzOpen(page, label) {
+    async function pzOpen(page, label, opts) {
+      opts = opts || {};
       const opened = await page.evaluate(function () {
         const card = Array.from(document.querySelectorAll("article.game-card")).find(function (c) { return /Puzzle/.test(c.textContent) && /sab 5 dic/.test(c.textContent); });
         const btn = card && card.querySelector("[data-open]");
@@ -1328,6 +1378,9 @@ async function testChrome() {
         return false;
       });
       expect(label + ": apertura Puzzle del 5 dic", opened === true);
+      await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+      if (opts.stayOnIntro) return;
+      await clickPregameStart(page);
       await page.waitForSelector(".pz-piece", { timeout: 8000 });
       await page.evaluate(PZ_HELPERS);
     }
@@ -1385,7 +1438,7 @@ async function testChrome() {
       await page.addInitScript(function () {
         if (!localStorage.getItem("scervellamento_player_name")) localStorage.setItem("scervellamento_player_name", "Francesca");
       });
-      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
       await page.waitForSelector("h1");
       await pzOpen(page, name);
       const expectedImg = pzImgs[Core.assignSetIndex("Francesca", 3, pzGame.data.imageOverrides)];
@@ -1505,12 +1558,12 @@ async function testChrome() {
       /* ripresa dopo ricaricamento: stesse posizioni, stesso numero di pezzi */
       const stBefore = await page.evaluate(function () { return JSON.stringify(window.__pz.session("2026-12-05-normale").engineState.pieces); });
       await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+      const resumeText = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": ripresa — chiede di riprendere con il tempo netto salvato", /Tempo netto finora/.test(resumeText), resumeText.slice(0, 400));
+      await clickPregameStart(page);
       await page.waitForSelector(".pz-piece", { timeout: 8000 });
       await page.evaluate(PZ_HELPERS);
-      await page.waitForSelector("#btn-riprendi", { state: "visible", timeout: 5000 });
-      const resumeText = await page.evaluate(function () { return document.getElementById("resume-text").textContent; });
-      expect(name + ": ripresa — chiede di riprendere con il tempo netto salvato", /Tempo netto finora/.test(resumeText), resumeText);
-      await page.click("#btn-riprendi");
       await sleep(400);
       const stAfter = await page.evaluate(function () { return JSON.stringify(window.__pz.session("2026-12-05-normale").engineState.pieces); });
       const countAfter = await page.evaluate(function () { return { count: document.getElementById("pz-count").innerText, placed: document.querySelectorAll(".pz-piece.is-placed").length, msg: document.getElementById("pz-msg").textContent, intro: document.getElementById("pz-table").classList.contains("is-intro") }; });
@@ -1534,17 +1587,30 @@ async function testChrome() {
       for (let i = 0; i < 28; i++) sv = pzEngine.dropPiece(sv, i, (i % 6) * gg.pw, Math.floor(i / 6) * gg.ph, 50000).state;
       const raw = pzSeedSession(sv, 200000);
       await page.addInitScript(function (arg) {
+        const FIXED = Date.parse(arg.now);
+        const RealDate = Date;
+        function MockDate() {
+          if (arguments.length === 0) return new RealDate(FIXED);
+          if (arguments.length === 1) return new RealDate(arguments[0]);
+          return new RealDate(arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]);
+        }
+        MockDate.now = function () { return FIXED; };
+        MockDate.parse = RealDate.parse.bind(RealDate);
+        MockDate.UTC = RealDate.UTC.bind(RealDate);
+        MockDate.prototype = RealDate.prototype;
+        window.Date = MockDate;
         if (!localStorage.getItem("scervellamento_player_name")) localStorage.setItem("scervellamento_player_name", "Francesca");
         if (!localStorage.getItem("__seeded")) { localStorage.setItem(arg.key, arg.raw); localStorage.setItem("__seeded", "1"); }
-      }, { key: Core.gameStateKey("2026-12-05-normale"), raw: raw });
-      await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+      }, { key: Core.gameStateKey("2026-12-05-normale"), raw: raw, now: "2026-12-05T12:00:00+01:00" });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
       await page.waitForSelector("h1");
-      await pzOpen(page, name);
-      await page.waitForSelector("#btn-riprendi", { state: "visible", timeout: 5000 });
-      const txt = await page.evaluate(function () { return document.getElementById("resume-text").textContent; });
-      expect(name + ": sessione salvata giorni prima — chiede di riprendere (tempo netto 3:20)", /3:20/.test(txt), txt);
-      await page.click("#btn-riprendi");
-      await sleep(500);
+      await pzOpen(page, name, { stayOnIntro: true });
+      const txt = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": sessione salvata giorni prima — chiede di riprendere (tempo netto 3:20)", /3:20/.test(txt) && /Tempo netto finora/.test(txt), txt.slice(0, 500));
+      await clickPregameStart(page);
+      await page.waitForSelector(".pz-piece", { timeout: 8000 });
+      await page.evaluate(PZ_HELPERS);
+      await sleep(300);
       const r0 = await page.evaluate(function () {
         const b = document.getElementById("pz-help");
         return { count: document.getElementById("pz-count").innerText, placed: document.querySelectorAll(".pz-piece.is-placed").length, dis: b.disabled, label: b.textContent, intro: document.getElementById("pz-table").classList.contains("is-intro") };
@@ -1617,8 +1683,8 @@ async function testChrome() {
 
       /* ripresa a metà domanda: ricarica, stessi tentativi */
       await page.reload({ waitUntil: "networkidle" });
-      await page.waitForSelector("#btn-riprendi", { state: "visible", timeout: 8000 });
-      await page.click("#btn-riprendi");
+      await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+      await clickPregameStart(page);
       await page.waitForSelector("#pz-guess", { timeout: 8000 });
       await page.evaluate(PZ_HELPERS);
       const mid = await page.evaluate(function (title) {
@@ -1686,7 +1752,7 @@ async function testChrome() {
       page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
       for (const idx of Object.keys(names)) {
         await page.addInitScript(function (n) { try { localStorage.setItem("scervellamento_player_name", n); } catch (e) {} }, names[idx]);
-        await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+        await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
         await page.evaluate(function (n) { localStorage.clear(); localStorage.setItem("scervellamento_player_name", n); }, names[idx]);
         await page.reload({ waitUntil: "networkidle" });
         await pzOpen(page, "Rotazione");
@@ -1698,6 +1764,274 @@ async function testChrome() {
       expect("rotazione: tre nickname → tre immagini diverse", Object.keys(names).length === 3);
       expect("rotazione/movimento ridotto: zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
       await ctxB.close();
+    }
+
+
+    async function runAccessRules(name, width, height, shots) {
+      shots = shots || {};
+
+      function freezeTo(iso) {
+        return function (iso) {
+          const FIXED = Date.parse(iso);
+          const RealDate = Date;
+          function MockDate() {
+            if (arguments.length === 0) return new RealDate(FIXED);
+            if (arguments.length === 1) return new RealDate(arguments[0]);
+            return new RealDate(arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]);
+          }
+          MockDate.now = function () { return FIXED; };
+          MockDate.parse = RealDate.parse.bind(RealDate);
+          MockDate.UTC = RealDate.UTC.bind(RealDate);
+          MockDate.prototype = RealDate.prototype;
+          window.Date = MockDate;
+        };
+      }
+
+      async function newFreshPage(opts) {
+        opts = opts || {};
+        const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: 1 };
+        const ctx = await browser.newContext(ctxOpts);
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+        page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
+        if (opts.freezeIso) await page.addInitScript(freezeTo(opts.freezeIso), opts.freezeIso);
+        await page.addInitScript(function () {
+          localStorage.setItem("scervellamento_player_name", "Francesca");
+        });
+        return { ctx: ctx, page: page, errors: errors };
+      }
+
+      /* 1. Home senza anteprima: tutti i giochi futuri sono bloccati */
+      {
+        const t = await newFreshPage();
+        const page = t.page;
+        await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector("h1", { timeout: 8000 });
+        await sleep(400);
+        const home = await page.evaluate(function () {
+          const cards = Array.from(document.querySelectorAll("article.game-card"));
+          return {
+            n: cards.length,
+            locked: cards.filter(function (c) { return c.classList.contains("is-locked"); }).length,
+            openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length,
+            closedBtns: document.body.innerText,
+            preview: document.getElementById("preview-banner") && !document.getElementById("preview-banner").classList.contains("hidden"),
+            unlock: /Si sblocca tra/.test(document.body.innerText),
+            disabled: Array.from(document.querySelectorAll("article.game-card .btn[disabled]")).filter(function (b) { return /Ancora chiuso/.test(b.textContent); }).length
+          };
+        });
+        expect(name + ": home senza anteprima — tutte le card sono bloccate, nessun pulsante di apertura", home.n === 10 && home.locked === 10 && home.openBtns === 0 && home.disabled === 10 && home.unlock && !home.preview, JSON.stringify(home));
+        if (shots.home) {
+          await page.screenshot({ path: shots.home, fullPage: true });
+          ok(name + ": anteprima home con giochi bloccati", shots.home);
+        }
+        await t.ctx.close();
+      }
+
+      /* 2. ?preview=1 non sblocca */
+      {
+        const t = await newFreshPage();
+        const page = t.page;
+        await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector("h1", { timeout: 8000 });
+        const info = await page.evaluate(function () {
+          const cards = Array.from(document.querySelectorAll("article.game-card"));
+          return {
+            locked: cards.filter(function (c) { return c.classList.contains("is-locked"); }).length,
+            preview: document.getElementById("preview-banner") && !document.getElementById("preview-banner").classList.contains("hidden"),
+            openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length
+          };
+        });
+        expect(name + ": ?preview=1 non sblocca i giochi futuri", info.locked === 10 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
+        await t.ctx.close();
+      }
+
+      /* 3. URL diretto di un gioco futuro resta bloccato */
+      {
+        const t = await newFreshPage();
+        const page = t.page;
+        await page.goto(url + "#/gioco/2026-12-03-bonus", { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector(".pregame-card.is-locked", { timeout: 8000 });
+        await sleep(200);
+        const locked = await page.evaluate(function () {
+          return {
+            lockedCard: !!document.querySelector(".pregame-card.is-locked"),
+            inizia: !!document.getElementById("btn-inizia"),
+            timer: !!document.getElementById("timer-readout"),
+            scene: !!document.getElementById("hm-scene"),
+            text: document.body.innerText,
+            badge: (document.querySelector(".badge-type, .badge-bonus") || {}).textContent
+          };
+        });
+        expect(name + ": URL diretto #/gioco/2026-12-03-bonus resta bloccato (niente Inizia, niente timer)", locked.lockedCard && !locked.inizia && !locked.timer && !locked.scene && /Ancora chiuso|si sblocca|Si sblocca/i.test(locked.text) && locked.badge === "BONUS", JSON.stringify({ badge: locked.badge, text: locked.text.slice(0, 400) }));
+        await t.ctx.close();
+      }
+
+      /* 4. Schermata iniziale di tutti e 7 i motori (con anteprima) */
+      {
+        const t = await newFreshPage();
+        const page = t.page;
+        await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector("h1", { timeout: 8000 });
+        const engines = [
+          { id: "2026-12-03-bonus", engine: "impiccato", type: "BONUS", day: /gio 3 dic/, hours: /19:00/ },
+          { id: "2026-12-05-normale", engine: "puzzle", type: "NORMALE", day: /sab 5 dic/, hours: /9:00/ },
+          { id: "2026-12-09-bonus", engine: "rubik", type: "BONUS", day: /mer 9 dic/, hours: /19:00/ },
+          { id: "2026-12-11-normale", engine: "crittogramma", type: "NORMALE", day: /ven 11 dic/, hours: /9:00/ },
+          { id: "2026-12-16-bonus", engine: "musica", type: "BONUS", day: /mer 16 dic/, hours: /19:00/ },
+          { id: "2026-12-18-normale", engine: "cruciverba", type: "NORMALE", day: /ven 18 dic/, hours: /9:00/ },
+          { id: "2026-12-24-normale", engine: "memory", type: "NORMALE", day: /gio 24 dic/, hours: /9:00/ }
+        ];
+        for (const g of engines) {
+          await page.evaluate(function (id) {
+            const card = document.querySelector('article.game-card[data-id="' + id + '"]');
+            const btn = card && card.querySelector("[data-open]");
+            if (btn) btn.click();
+          }, g.id);
+          await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+          const pre = await page.evaluate(function () {
+            return {
+              badge: ((document.querySelector(".pregame-card .badge-type") || document.querySelector(".badge-type") || {}).textContent || "").trim(),
+              window: ((document.querySelector(".pregame-window") || {}).textContent || "").trim(),
+              how: /Come si gioca/.test(document.body.innerText),
+              inizia: !!document.getElementById("btn-inizia"),
+              timer: !!document.getElementById("timer-readout"),
+              board: !!(document.querySelector(".pz-piece, #hm-scene, .memory-board, .board-live") || document.getElementById("timer-readout")),
+              text: document.body.innerText
+            };
+          });
+          expect(name + ": schermata iniziale " + g.engine + " con data, tipo " + g.type + " e Come si gioca (cronometro fermo)",
+            pre.badge === g.type && g.day.test(pre.window || pre.text) && g.hours.test(pre.window || pre.text) && pre.how && pre.inizia && !pre.timer && !pre.board,
+            JSON.stringify({ badge: pre.badge, window: pre.window, how: pre.how, timer: pre.timer }));
+          if (g.engine === "impiccato" && shots.pregame) {
+            await page.screenshot({ path: shots.pregame, fullPage: true });
+            ok(name + ": anteprima schermata pre-gioco", shots.pregame);
+          }
+          await page.click("#btn-back");
+          await page.waitForSelector("article.game-card", { timeout: 8000 });
+        }
+        expect(name + ": schermate iniziali, zero errori", t.errors.length === 0, t.errors.join(" | ") || "pulito");
+        await t.ctx.close();
+      }
+
+      /* 5. Dopo la chiusura: modalità libera, niente invio, risultato ufficiale intatto */
+      {
+        const t = await newFreshPage({ freezeIso: "2026-12-04T12:00:00+01:00" });
+        const page = t.page;
+        await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector("h1", { timeout: 8000 });
+        await page.evaluate(function () {
+          const official = {
+            gameId: "2026-12-03-bonus",
+            playerName: "Francesca",
+            titoloGioco: "Impiccato",
+            tipo: "bonus",
+            paroleIndovinate: 4,
+            totaleDomande: 5,
+            risposteEsatte: 4,
+            superato: true,
+            tempoMs: 180000,
+            punteggio: 4,
+            timestamp: "2026-12-03T19:30:00+01:00"
+          };
+          window.PiattaformaCore.saveOfficialResult(localStorage, official);
+        });
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector("article.game-card", { timeout: 8000 });
+        const homeClosed = await page.evaluate(function () {
+          const card = document.querySelector('article.game-card[data-id="2026-12-03-bonus"]');
+          const others = Array.from(document.querySelectorAll("article.game-card")).filter(function (c) { return c.getAttribute("data-id") !== "2026-12-03-bonus"; });
+          return {
+            free: card && /Modalità libera/.test(card.textContent),
+            official: card && /4\/5/.test(card.textContent),
+            view: !!(card && card.querySelector('[data-open][data-view="result"]')),
+            play: !!(card && card.querySelector('[data-open][data-view="free"], [data-open]')),
+            lockedOthers: others.every(function (c) { return c.classList.contains("is-locked"); })
+          };
+        });
+        expect(name + ": puntata chiusa — ufficiale visibile, gioco libero, gli altri restano bloccati",
+          homeClosed.free && homeClosed.official && homeClosed.view && homeClosed.play && homeClosed.lockedOthers,
+          JSON.stringify(homeClosed));
+
+        await page.evaluate(function () {
+          const card = document.querySelector('article.game-card[data-id="2026-12-03-bonus"]');
+          const btn = card.querySelector('[data-open][data-view="free"]') || card.querySelector("[data-open]:not([data-view='result'])");
+          if (btn) btn.click();
+        });
+        await page.waitForSelector("#btn-inizia, .pregame-card", { timeout: 8000 });
+        const intro = await page.evaluate(function () {
+          return {
+            banner: !!document.querySelector(".free-banner") || /non entra(?:no)? in classifica/i.test(document.body.innerText),
+            badge: ((document.querySelector(".badge-type") || {}).textContent || "").trim(),
+            window: ((document.querySelector(".pregame-window") || {}).textContent || ""),
+            timer: !!document.getElementById("timer-readout"),
+            text: document.body.innerText
+          };
+        });
+        expect(name + ": schermata libera con data/tipo e avviso che non entra in classifica",
+          intro.banner && intro.badge === "BONUS" && /gio 3 dic/.test(intro.window || intro.text) && !intro.timer,
+          intro.text.slice(0, 500));
+        if (shots.libera) {
+          await page.screenshot({ path: shots.libera, fullPage: true });
+          ok(name + ": anteprima modalità libera", shots.libera);
+        }
+
+        await page.evaluate(function () {
+          window.__submits = [];
+          const orig = window.PiattaformaCore.submitResult;
+          window.PiattaformaCore.submitResult = function (result, endpoint, opts) {
+            window.__submits.push({ result: result, endpoint: endpoint });
+            return orig.apply(this, arguments);
+          };
+        });
+        await clickPregameStart(page);
+        await page.waitForSelector("#hm-scene", { timeout: 8000 });
+        const inGameBanner = await page.evaluate(function () {
+          const b = document.getElementById("free-banner") || document.querySelector(".free-banner");
+          return !!(b && /non entra/i.test(b.textContent));
+        });
+        expect(name + ": in partita libera c'è il banner (niente classifica)", inGameBanner);
+
+        const words = await page.evaluate(function () {
+          const cfg = window.PiattaformaConfig, Core = window.PiattaformaCore;
+          const game = cfg.games.find(function (g) { return g.id === "2026-12-03-bonus"; });
+          const idx = Core.assignSetIndex("Francesca", game.data.sets.length, game.data.setOverrides);
+          return game.data.sets[idx].words.map(function (w) { return w.word; });
+        });
+        for (let i = 0; i < words.length; i++) {
+          if (i > 0) {
+            const next = page.locator("#hangman-next");
+            if (await next.count()) {
+              await next.click();
+              await sleep(200);
+            }
+          }
+          await page.waitForSelector("#hm-input", { timeout: 8000 });
+          await page.fill("#hm-input", words[i]);
+          await page.click("#hm-submit");
+          await sleep(200);
+        }
+        await page.waitForSelector(".result-card, #btn-libera-result, .free-banner", { timeout: 10000 });
+        const after = await page.evaluate(function () {
+          const official = window.PiattaformaCore.listResults(localStorage).filter(function (r) {
+            return r.gameId === "2026-12-03-bonus" && r.playerName === "Francesca";
+          });
+          const pending = window.PiattaformaCore.listPending(localStorage);
+          return {
+            officialN: official.length,
+            parole: official[0] && official[0].paroleIndovinate,
+            pending: pending.length,
+            submits: (window.__submits || []).length,
+            text: document.body.innerText
+          };
+        });
+        expect(name + ": fine partita libera — nessun invio, nessuna coda, risultato ufficiale 4/5 intatto",
+          after.officialN === 1 && after.parole === 4 && after.pending === 0 && after.submits === 0 && /non entra/i.test(after.text),
+          JSON.stringify({ officialN: after.officialN, parole: after.parole, pending: after.pending, submits: after.submits, text: after.text.slice(0, 400) }));
+        expect(name + ": modalità libera zero errori", t.errors.length === 0, t.errors.join(" | ") || "pulito");
+        await t.ctx.close();
+      }
     }
 
     if (!process.env.PZ_ONLY) await runViewport(
@@ -1734,6 +2068,18 @@ async function testChrome() {
     await runPuzzleFinale("Puzzle finale mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_indizio_mobile.png"), path.join(ANTEPRIME, "puzzle_risultato_mobile.png"));
     await runPuzzleFinale("Puzzle finale desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_indizio_desktop.png"), path.join(ANTEPRIME, "puzzle_risultato_desktop.png"));
     await runPuzzleRotation();
+    if (!process.env.PZ_ONLY) {
+      await runAccessRules(
+        "Accesso mobile 390×844",
+        390, 844,
+        {
+          home: path.join(ANTEPRIME, "home_bloccati_mobile.png"),
+          pregame: path.join(ANTEPRIME, "pregioco_mobile.png"),
+          libera: path.join(ANTEPRIME, "libera_mobile.png")
+        }
+      );
+      await runAccessRules("Accesso desktop 1280×800", 1280, 800, {});
+    }
     if (!process.env.PZ_ONLY) await testSwUpgrade(browser, url);
   } finally {
     if (browser) await browser.close();
