@@ -1266,3 +1266,4 @@ body.is-playing footer { padding: 24px 8px 36px; }
 .game-head .badge-type { margin-right: 4px; flex-shrink: 0; }
 .pregame-card.is-locked { text-align: center; }
 .pregame-card.is-locked h2 { text-align: center; }
+#btn-classifica[hidden] { display: none !important; }

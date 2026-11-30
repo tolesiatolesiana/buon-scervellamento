@@ -76,6 +76,14 @@
     if (btn) {
       btn.textContent = name ? "Ciao, " + name + " · Cambia nome" : "Ciao! Scegli il tuo nome";
     }
+    var cls = $("btn-classifica");
+    if (cls) {
+      var norm = function (x) { return String(x || "").trim().replace(/\s+/g, " ").toLowerCase(); };
+      var admins = (config.adminNames || []).map(norm);
+      var isAdmin = !!name && !!config.classificaUrl && admins.indexOf(norm(name)) !== -1;
+      cls.hidden = !isAdmin;
+      if (isAdmin) cls.href = config.classificaUrl;
+    }
     var online = navigator.onLine !== false;
     var pill = $("net-pill");
     if (pill) {

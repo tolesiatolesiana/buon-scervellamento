@@ -205,6 +205,9 @@ window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
   timezone: "Europe/Rome",
+  /* Pulsante «Classifica» visibile solo a queste giocatrici; il foglio resta privato (si apre solo col tuo account Google). */
+  adminNames: ["Tolesia Tolesiana"],
+  classificaUrl: "https://docs.google.com/spreadsheets/d/1ia1Z7Xn9NadpeXHER9gfMJ1IE1phsLgnGQMlaJzBjRk/edit",
   sheetsEndpoint: "https://script.google.com/macros/s/AKfycbxMoORAnK-7P3K2oh-MGu02fZquRhBdb1IW3148bP2gE-8CArGt3aLIm3XS9pYBUZd_/exec",
   maxGiocatrici: 30,
   /* Codice dell'anteprima: ?preview=<questo>. Non usare 1: troppo facile da indovinare. */
