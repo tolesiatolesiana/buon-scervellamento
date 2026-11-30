@@ -205,7 +205,7 @@ window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
   timezone: "Europe/Rome",
-  sheetsEndpoint: "",
+  sheetsEndpoint: "https://script.google.com/macros/s/AKfycbxMoORAnK-7P3K2oh-MGu02fZquRhBdb1IW3148bP2gE-8CArGt3aLIm3XS9pYBUZd_/exec",
   maxGiocatrici: 30,
   /* Codice dell'anteprima: ?preview=<questo>. Non usare 1: troppo facile da indovinare. */
   previewCode: "scervella26",
