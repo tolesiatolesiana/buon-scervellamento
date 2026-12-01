@@ -219,8 +219,10 @@ button, input {
 
 /* —— Hero —— */
 .hero {
+  position: relative;
   margin: 8px 0 20px;
   padding: 8px 108px 8px 8px; /* spazio al pinguino in alto a destra */
+  min-height: 104px;
 }
 .hero-text {
   text-align: center;
@@ -289,8 +291,9 @@ button, input {
   max-width: 38vw;
 }
 .corner-pinguino {
-  right: 2px;
-  top: 52px;
+  position: absolute;
+  right: 0;
+  top: 0;
   width: auto;
   height: 96px;
   max-width: 30vw;
@@ -983,7 +986,7 @@ footer {
     margin-top: 6px;
     margin-bottom: 28px;
     padding: 8px 220px 8px 24px;
-    min-height: 0;
+    min-height: 208px;
   }
   .corner-giullare {
     position: fixed;
@@ -994,11 +997,11 @@ footer {
     width: auto;
   }
   .corner-pinguino {
-    position: fixed;
+    position: absolute;
     height: 200px;
     max-width: 210px;
-    top: 58px;
-    right: 8px;
+    top: 0;
+    right: 0;
   }
   .albero-watermark {
     width: min(680px, 54vw);

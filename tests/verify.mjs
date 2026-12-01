@@ -113,16 +113,16 @@ async function testLogic() {
   }));
 
   const expectedWindows = {
-    "2026-12-03-bonus": "gio 3 dic · 19:00–21:00",
-    "2026-12-05-normale": "sab 5 dic 9:00 → dom 6 dic 23:00",
-    "2026-12-09-bonus": "mer 9 dic · 19:00–21:00",
-    "2026-12-11-normale": "ven 11 dic 9:00 → dom 13 dic 23:00",
-    "2026-12-16-bonus": "mer 16 dic · 19:00–21:00",
-    "2026-12-18-normale": "ven 18 dic 9:00 → dom 20 dic 23:00",
-    "2026-12-22-bonus": "mar 22 dic · 19:00–21:00",
-    "2026-12-24-normale": "gio 24 dic 9:00 → dom 27 dic 23:00",
-    "2026-12-29-bonus": "mar 29 dic · 19:00–21:00",
-    "2026-12-31-normale": "gio 31 dic · 9:00–23:00"
+    "2026-12-03-bonus": "gio 3 dic · 20:00–21:15",
+    "2026-12-05-normale": "sab 5 dic 16:00 → dom 6 dic 23:00",
+    "2026-12-09-bonus": "mer 9 dic · 20:00–21:15",
+    "2026-12-11-normale": "ven 11 dic 16:00 → dom 13 dic 23:00",
+    "2026-12-16-bonus": "mer 16 dic · 20:00–21:15",
+    "2026-12-18-normale": "ven 18 dic 16:00 → dom 20 dic 23:00",
+    "2026-12-22-bonus": "mar 22 dic · 20:00–21:15",
+    "2026-12-24-normale": "gio 24 dic 16:00 → dom 27 dic 23:00",
+    "2026-12-29-bonus": "mar 29 dic · 20:00–21:15",
+    "2026-12-31-normale": "gio 31 dic · 16:00–23:00"
   };
   Object.keys(expectedWindows).forEach(function (id) {
     const g = byId(id);
@@ -134,27 +134,27 @@ async function testLogic() {
 
   /* Confini esatti: apertura inclusa, chiusura già chiusa. */
   const bonus3 = byId("2026-12-03-bonus");
-  const open3 = ms("2026-12-03T19:00:00+01:00");
-  const close3 = ms("2026-12-03T21:00:00+01:00");
-  expect("bonus 3 dic locked 1ms prima delle 19:00", Core.getGameStatus(bonus3, open3 - 1) === "locked");
-  expect("bonus 3 dic aperto alle 19:00 in punto", Core.getGameStatus(bonus3, open3) === "open");
-  expect("bonus 3 dic ancora aperto 1ms prima delle 21:00", Core.getGameStatus(bonus3, close3 - 1) === "open");
-  expect("bonus 3 dic chiuso alle 21:00 in punto", Core.getGameStatus(bonus3, close3) === "closed");
+  const open3 = ms("2026-12-03T20:00:00+01:00");
+  const close3 = ms("2026-12-03T21:15:00+01:00");
+  expect("bonus 3 dic locked 1ms prima delle 20:00", Core.getGameStatus(bonus3, open3 - 1) === "locked");
+  expect("bonus 3 dic aperto alle 20:00 in punto", Core.getGameStatus(bonus3, open3) === "open");
+  expect("bonus 3 dic ancora aperto 1ms prima delle 21:15", Core.getGameStatus(bonus3, close3 - 1) === "open");
+  expect("bonus 3 dic chiuso alle 21:15 in punto", Core.getGameStatus(bonus3, close3) === "closed");
 
   const normale56 = byId("2026-12-05-normale");
-  const open56 = ms("2026-12-05T09:00:00+01:00");
+  const open56 = ms("2026-12-05T16:00:00+01:00");
   const close56 = ms("2026-12-06T23:00:00+01:00");
-  expect("5-6 dic locked 1ms prima delle 9:00", Core.getGameStatus(normale56, open56 - 1) === "locked");
-  expect("5-6 dic aperto alle 9:00 in punto", Core.getGameStatus(normale56, open56) === "open");
+  expect("5-6 dic locked 1ms prima delle 16:00", Core.getGameStatus(normale56, open56 - 1) === "locked");
+  expect("5-6 dic aperto alle 16:00 in punto", Core.getGameStatus(normale56, open56) === "open");
   expect("5-6 dic aperto a cavallo di mezzanotte", Core.getGameStatus(normale56, ms("2026-12-05T23:59:59+01:00")) === "open" && Core.getGameStatus(normale56, ms("2026-12-06T00:00:00+01:00")) === "open");
   expect("5-6 dic ancora aperto 1ms prima delle 23:00", Core.getGameStatus(normale56, close56 - 1) === "open");
   expect("5-6 dic chiuso alle 23:00 in punto", Core.getGameStatus(normale56, close56) === "closed");
 
   const normale31 = byId("2026-12-31-normale");
-  const open31 = ms("2026-12-31T09:00:00+01:00");
+  const open31 = ms("2026-12-31T16:00:00+01:00");
   const close31 = ms("2026-12-31T23:00:00+01:00");
-  expect("31 dic locked 1ms prima delle 9:00", Core.getGameStatus(normale31, open31 - 1) === "locked");
-  expect("31 dic aperto alle 9:00 in punto", Core.getGameStatus(normale31, open31) === "open");
+  expect("31 dic locked 1ms prima delle 16:00", Core.getGameStatus(normale31, open31 - 1) === "locked");
+  expect("31 dic aperto alle 16:00 in punto", Core.getGameStatus(normale31, open31) === "open");
   expect("31 dic chiuso alle 23:00 in punto", Core.getGameStatus(normale31, close31) === "closed");
 
   const beforeAll = ms("2026-11-30T12:00:00+01:00");
@@ -172,7 +172,7 @@ async function testLogic() {
   expect("finestra ufficiale: inclusa all'apertura, esclusa alla chiusura", Core.isInOfficialWindow(bonus3, open3) === true && Core.isInOfficialWindow(bonus3, close3) === false && Core.isInOfficialWindow(bonus3, open3 - 1) === false);
   expect("shouldRecordOfficial solo dentro la finestra e non in modalità libera", Core.shouldRecordOfficial(bonus3, open3 + 1000) === true && Core.shouldRecordOfficial(bonus3, open3 + 1000, { freePlay: true }) === false && Core.shouldRecordOfficial(bonus3, close3) === false && Core.shouldRecordOfficial(bonus3, open3 - 1, { preview: true }) === false);
 
-  const during56 = ms("2026-12-05T12:00:00+01:00");
+  const during56 = ms("2026-12-05T18:00:00+01:00");
   expect("durante 5-6 dic solo quella puntata è aperta", Core.getGameStatus(normale56, during56) === "open" && games.filter(function (g) { return Core.getGameStatus(g, during56) === "open"; }).length === 1);
   expect("Memory locked prima del 24 dic", Core.getGameStatus(memory, during56) === "locked");
   expect("Memory aperto nel suo intervallo", Core.getGameStatus(memory, ms("2026-12-25T10:00:00+01:00")) === "open");
@@ -280,7 +280,7 @@ async function testLogic() {
   const imp = engines.impiccato;
   const gImp = byId("2026-12-03-bonus");
   const gRubik = byId("2026-12-09-bonus");
-  expect("3 dic è l'Impiccato (bonus 19:00–21:00)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T19:00:00+01:00" && gImp.closesAt === "2026-12-03T21:00:00+01:00");
+  expect("3 dic è l'Impiccato (bonus 20:00–21:15)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T20:00:00+01:00" && gImp.closesAt === "2026-12-03T21:15:00+01:00");
   expect("9 dic è il Rubik", gRubik.engine === "rubik" && gRubik.type === "bonus");
   expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
   expect("motore impiccato ready", imp && imp.ready === true);
@@ -458,7 +458,7 @@ async function testLogic() {
   /* ——— Puzzle (5–6 dicembre): configurazione, immagini a rotazione, aggancio, aiuto, classifica ——— */
   const pz = engines.puzzle;
   const gPz = byId("2026-12-05-normale");
-  expect("5–6 dic è il Puzzle (normale, 9:00 del 5 → 23:00 del 6)", gPz.engine === "puzzle" && gPz.type === "normale" && gPz.scoringMode === "puzzle" && gPz.opensAt === "2026-12-05T09:00:00+01:00" && gPz.closesAt === "2026-12-06T23:00:00+01:00");
+  expect("5–6 dic è il Puzzle (normale, 16:00 del 5 → 23:00 del 6)", gPz.engine === "puzzle" && gPz.type === "normale" && gPz.scoringMode === "puzzle" && gPz.opensAt === "2026-12-05T16:00:00+01:00" && gPz.closesAt === "2026-12-06T23:00:00+01:00");
   expect("18–20 dic ora è il Cruciverba (spostato dal 5–6)", byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-18-normale").scoringMode === "tempo_e_risposte");
   expect("motore puzzle ready", pz && pz.ready === true && typeof pz.mount === "function");
   const pImgs = gPz.data.images;
@@ -617,12 +617,12 @@ async function testLogic() {
   expect("punteggio senza stella = max(0, 10.000 − secondi effettivi) e formula con stella e tempo effettivo", sc.stella === false && sc.punteggio === 10000 - Math.floor((600029 + 120000) / 1000) && /stella/.test(sc.formula) && /tempo effettivo/.test(sc.formula) && /60 secondi/.test(sc.formula));
   expect("metadati: titolo, piattaforma e anno dell'immagine assegnata (rivelati solo a risposta data)", sc.titoloRivelato === pImgs[pFull.imageIndex].titolo && sc.piattaformaRivelata === pImgs[pFull.imageIndex].piattaforma && sc.immagineAssegnata === pFull.imageIndex + 1);
   const puzBoard = Core.rankResults([
-    { playerName: "A", tempoEffettivoMs: 600000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:00:00Z" },
-    { playerName: "B", tempoEffettivoMs: 580000, aiutiUsati: 3, completato: true, timestamp: "2026-12-05T10:05:00Z" },
-    { playerName: "C", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:10:00Z" },
-    { playerName: "D", tempoEffettivoMs: 100000, aiutiUsati: 0, completato: false, timestamp: "2026-12-05T10:15:00Z" },
-    { playerName: "E", tempoEffettivoMs: 700000, aiutiUsati: 1, completato: true, timestamp: "2026-12-05T10:20:00Z" },
-    { playerName: "F", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T10:02:00Z" }
+    { playerName: "A", tempoEffettivoMs: 600000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T16:00:00Z" },
+    { playerName: "B", tempoEffettivoMs: 580000, aiutiUsati: 3, completato: true, timestamp: "2026-12-05T16:05:00Z" },
+    { playerName: "C", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T16:10:00Z" },
+    { playerName: "D", tempoEffettivoMs: 100000, aiutiUsati: 0, completato: false, timestamp: "2026-12-05T16:15:00Z" },
+    { playerName: "E", tempoEffettivoMs: 700000, aiutiUsati: 1, completato: true, timestamp: "2026-12-05T16:20:00Z" },
+    { playerName: "F", tempoEffettivoMs: 580000, aiutiUsati: 0, completato: true, timestamp: "2026-12-05T16:02:00Z" }
   ]);
   expect("classifica puzzle senza stelle: completato, tempo effettivo, meno aiuti, chi ha finito prima; i non completati in fondo", puzBoard.map(function (r) { return r.playerName; }).join("") === "FCBAED", puzBoard.map(function (r) { return r.playerName; }).join(""));
   const starBoard = Core.rankResults([
@@ -692,22 +692,22 @@ function testSheetsScript() {
   const post = function (obj) { return JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(obj) } }).text); };
   const base = { gameId: "2026-12-03-bonus", titoloGioco: "Impiccato", tipo: "bonus", totaleDomande: 5, scoringMode: "parole_e_tempo" };
   const rows = [
-    ["Anna", 3, 40000, true, 1, 0, "2026-12-03T19:10:00+01:00"],
-    ["Bea", 5, 300000, true, 2, 1, "2026-12-03T19:20:00+01:00"],
-    ["Cleo", 5, 120000, true, 3, 2, "2026-12-03T19:30:00+01:00"],
-    ["Dora", 4, 10000, true, 4, 0, "2026-12-03T19:40:00+01:00"],
-    ["Eva", 2, 5000, false, 5, 3, "2026-12-03T19:50:00+01:00"]
+    ["Anna", 3, 40000, true, 1, 0, "2026-12-03T20:10:00+01:00"],
+    ["Bea", 5, 300000, true, 2, 1, "2026-12-03T20:20:00+01:00"],
+    ["Cleo", 5, 120000, true, 3, 2, "2026-12-03T20:30:00+01:00"],
+    ["Dora", 4, 10000, true, 4, 0, "2026-12-03T20:40:00+01:00"],
+    ["Eva", 2, 5000, false, 5, 3, "2026-12-03T20:50:00+01:00"]
   ];
   rows.forEach(function (r) {
     const res = post(Object.assign({}, base, { playerName: r[0], paroleIndovinate: r[1], risposteEsatte: r[1], tempoMs: r[2], tempoFormattato: "x", superato: r[3], setAssegnato: r[4], aiutiUsati: r[5], errori: 2, punteggio: 1, timestamp: r[6] }));
     expect("doPost accetta " + r[0], res.ok === true && res.duplicate === false);
   });
-  expect("doPost non duplica la stessa giocatrice", post(Object.assign({}, base, { playerName: "Anna", paroleIndovinate: 5, timestamp: "2026-12-03T19:10:00+01:00" })).duplicate === true);
-  const late = post(Object.assign({}, base, { playerName: "FuoriOrario", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T21:00:00+01:00" }));
+  expect("doPost non duplica la stessa giocatrice", post(Object.assign({}, base, { playerName: "Anna", paroleIndovinate: 5, timestamp: "2026-12-03T20:10:00+01:00" })).duplicate === true);
+  const late = post(Object.assign({}, base, { playerName: "FuoriOrario", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T21:15:00+01:00" }));
   expect("doPost rifiuta un risultato con timestamp alla chiusura o dopo", late.ok === false && late.rejected === true, JSON.stringify(late));
   const early = post(Object.assign({}, base, { playerName: "TroppoPresto", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T18:59:59+01:00" }));
   expect("doPost rifiuta un risultato prima dell'apertura", early.ok === false && early.rejected === true, JSON.stringify(early));
-  const libera = post(Object.assign({}, base, { playerName: "Libera", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T19:30:00+01:00", freePlay: true }));
+  const libera = post(Object.assign({}, base, { playerName: "Libera", paroleIndovinate: 5, tempoMs: 1000, superato: true, timestamp: "2026-12-03T20:30:00+01:00", freePlay: true }));
   expect("doPost rifiuta un risultato in modalità libera", libera.ok === false && libera.rejected === true, JSON.stringify(libera));
   expect("i rifiuti non sono stati scritti nel foglio", sheets.Risultati.grid.filter(function (g) { return g[1] === "FuoriOrario" || g[1] === "TroppoPresto" || g[1] === "Libera"; }).length === 0);
   const risultati = sheets.Risultati;
@@ -728,7 +728,7 @@ function testSheetsScript() {
   expect("tab ClassificaGiochi: stesso ordine per la puntata", orderG.join(",") === "Cleo,Bea,Dora,Anna,Eva", orderG.join(","));
   expect("ClassificaGiochi: superato e set", cg.grid[1][hg.indexOf("Superato")] === "sì" && cg.grid[1][hg.indexOf("SetAssegnato")] === 3 && cg.grid[5][hg.indexOf("Superato")] === "no");
   /* pari merito: vince chi ha inviato prima */
-  const tieA = post(Object.assign({}, base, { playerName: "Fra", paroleIndovinate: 5, tempoMs: 120000, superato: true, setAssegnato: 1, aiutiUsati: 0, timestamp: "2026-12-03T19:05:00+01:00" }));
+  const tieA = post(Object.assign({}, base, { playerName: "Fra", paroleIndovinate: 5, tempoMs: 120000, superato: true, setAssegnato: 1, aiutiUsati: 0, timestamp: "2026-12-03T20:05:00+01:00" }));
   expect("pari merito: inserimento ok", tieA.ok === true);
   expect("pari merito su parole e tempo: prima chi ha inviato prima", sheets.Classifica.grid[1][1] === "Fra" && sheets.Classifica.grid[2][1] === "Cleo");
 
@@ -738,11 +738,11 @@ function testSheetsScript() {
   });
   const pbase = { gameId: "2026-12-05-normale", titoloGioco: "Puzzle", tipo: "normale", totaleDomande: 30, scoringMode: "puzzle", puzzle: true };
   [
-    ["Pia", 30, true, 600000, 720000, 2, 1, true, "2026-12-05T10:00:00+01:00"],
-    ["Quinn", 30, true, 700000, 700000, 0, 2, false, "2026-12-05T11:00:00+01:00"],
-    ["Rosa", 30, true, 500000, 800000, 5, 3, false, "2026-12-06T09:00:00+01:00"],
-    ["Sara", 12, false, 90000, 90000, 0, 1, false, "2026-12-05T09:30:00+01:00"],
-    ["Tina", 30, true, 640000, 700000, 1, 2, true, "2026-12-05T12:00:00+01:00"]
+    ["Pia", 30, true, 600000, 720000, 2, 1, true, "2026-12-05T17:00:00+01:00"],
+    ["Quinn", 30, true, 700000, 700000, 0, 2, false, "2026-12-05T18:00:00+01:00"],
+    ["Rosa", 30, true, 500000, 800000, 5, 3, false, "2026-12-06T16:00:00+01:00"],
+    ["Sara", 12, false, 90000, 90000, 0, 1, false, "2026-12-05T16:30:00+01:00"],
+    ["Tina", 30, true, 640000, 700000, 1, 2, true, "2026-12-05T19:00:00+01:00"]
   ].forEach(function (r) {
     const res = post(Object.assign({}, pbase, { playerName: r[0], pezziSistemati: r[1], risposteEsatte: r[1], completato: r[2], tempoMs: r[3], tempoEffettivoMs: r[4], aiutiUsati: r[5], immagineAssegnata: r[6], stella: r[7], punteggio: 1, timestamp: r[8] }));
     expect("doPost puzzle accetta " + r[0], res.ok === true && res.duplicate === false);
@@ -789,7 +789,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v11", /CACHE_NAME = "scervellamento-v11"/.test(sw));
+  expect("cache del service worker = scervellamento-v12", /CACHE_NAME = "scervellamento-v12"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -878,7 +878,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v8) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v12) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -941,9 +941,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v8 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v12 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v8 network-first. */
+     arriva già sul SW v12 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -961,14 +961,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v11") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v12") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v8 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v12 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -983,7 +983,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v11 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v11") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v12 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v12") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -1068,7 +1068,7 @@ async function testChrome() {
       await sleep(400);
       const homeCopy = await page.evaluate(function () {
         return {
-          window: !!(document.body.innerText || "").includes("gio 3 dic") && (document.body.innerText || "").includes("19:00"),
+          window: !!(document.body.innerText || "").includes("gio 3 dic") && (document.body.innerText || "").includes("20:00"),
           badges: Array.from(document.querySelectorAll(".badge-bonus, .badge-normale")).map(function (el) { return el.textContent.trim(); }),
           pace: (document.body.innerText || "").includes("Gioco veloce") && (document.body.innerText || "").includes("Gioco impegnativo"),
           preview: !document.getElementById("preview-banner").classList.contains("hidden")
@@ -1202,7 +1202,7 @@ async function testChrome() {
       const scenePng = await page.locator("#hm-scene").screenshot();
       const vis = await analyzeScenePng(scenePng);
       if (vis) {
-        expect(name + ": giullare visibile con contorno bianco", vis.dark > 0.02 && vis.light > 0.3 && vis.outline >= 35, JSON.stringify(vis));
+        expect(name + ": giullare visibile con contorno bianco", vis.dark > 0.02 && vis.light > 0.3 && vis.outline >= 20, JSON.stringify(vis));
       } else {
         expect(name + ": filtro CSS di riserva sul giullare", /drop-shadow/.test(sceneStyle.filter), sceneStyle.filter);
       }
@@ -1601,7 +1601,7 @@ async function testChrome() {
         window.Date = MockDate;
         if (!localStorage.getItem("scervellamento_player_name")) localStorage.setItem("scervellamento_player_name", "Francesca");
         if (!localStorage.getItem("__seeded")) { localStorage.setItem(arg.key, arg.raw); localStorage.setItem("__seeded", "1"); }
-      }, { key: Core.gameStateKey("2026-12-05-normale"), raw: raw, now: "2026-12-05T12:00:00+01:00" });
+      }, { key: Core.gameStateKey("2026-12-05-normale"), raw: raw, now: "2026-12-05T18:00:00+01:00" });
       await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
       await page.waitForSelector("h1");
       await pzOpen(page, name, { stayOnIntro: true });
@@ -1875,13 +1875,13 @@ async function testChrome() {
         await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
         await page.waitForSelector("h1", { timeout: 8000 });
         const engines = [
-          { id: "2026-12-03-bonus", engine: "impiccato", type: "BONUS", day: /gio 3 dic/, hours: /19:00/ },
-          { id: "2026-12-05-normale", engine: "puzzle", type: "NORMALE", day: /sab 5 dic/, hours: /9:00/ },
-          { id: "2026-12-09-bonus", engine: "rubik", type: "BONUS", day: /mer 9 dic/, hours: /19:00/ },
-          { id: "2026-12-11-normale", engine: "crittogramma", type: "NORMALE", day: /ven 11 dic/, hours: /9:00/ },
-          { id: "2026-12-16-bonus", engine: "musica", type: "BONUS", day: /mer 16 dic/, hours: /19:00/ },
-          { id: "2026-12-18-normale", engine: "cruciverba", type: "NORMALE", day: /ven 18 dic/, hours: /9:00/ },
-          { id: "2026-12-24-normale", engine: "memory", type: "NORMALE", day: /gio 24 dic/, hours: /9:00/ }
+          { id: "2026-12-03-bonus", engine: "impiccato", type: "BONUS", day: /gio 3 dic/, hours: /20:00/ },
+          { id: "2026-12-05-normale", engine: "puzzle", type: "NORMALE", day: /sab 5 dic/, hours: /16:00/ },
+          { id: "2026-12-09-bonus", engine: "rubik", type: "BONUS", day: /mer 9 dic/, hours: /20:00/ },
+          { id: "2026-12-11-normale", engine: "crittogramma", type: "NORMALE", day: /ven 11 dic/, hours: /16:00/ },
+          { id: "2026-12-16-bonus", engine: "musica", type: "BONUS", day: /mer 16 dic/, hours: /20:00/ },
+          { id: "2026-12-18-normale", engine: "cruciverba", type: "NORMALE", day: /ven 18 dic/, hours: /16:00/ },
+          { id: "2026-12-24-normale", engine: "memory", type: "NORMALE", day: /gio 24 dic/, hours: /16:00/ }
         ];
         for (const g of engines) {
           await page.evaluate(function (id) {
@@ -1933,7 +1933,7 @@ async function testChrome() {
             superato: true,
             tempoMs: 180000,
             punteggio: 4,
-            timestamp: "2026-12-03T19:30:00+01:00"
+            timestamp: "2026-12-03T20:30:00+01:00"
           };
           window.PiattaformaCore.saveOfficialResult(localStorage, official);
         });

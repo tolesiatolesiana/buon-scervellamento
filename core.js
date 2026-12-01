@@ -47,7 +47,7 @@
     var closes = parseMs(game.closesAt);
     if (!Number.isFinite(opens) || !Number.isFinite(closes)) return "locked";
     if (now < opens) return preview ? "preview" : "locked";
-    /* Alle 21:00 / 23:00 in punto la puntata è già chiusa: niente nuovi invii. */
+    /* Alle 21:15 / 23:00 in punto la puntata è già chiusa: niente nuovi invii. */
     if (now >= closes) return "closed";
     return "open";
   }
@@ -169,7 +169,7 @@
 
   /**
    * Intervallo in italiano per la card.
-   * Stesso giorno: "gio 3 dic · 19:00–21:00"
+   * Stesso giorno: "gio 3 dic · 20:00–21:15"
    * Più giorni:    "sab 5 dic 9:00 → dom 6 dic 23:00"
    */
   function formatWindow(gameOrOpens, closesAt) {
@@ -190,10 +190,10 @@
 
   function paceLabel(game) {
     var pace = game && game.pace;
-    if (pace === "veloce") return "Gioco veloce · pensato per due ore";
-    if (pace === "impegnativo") return "Gioco impegnativo · hai più tempo per scervellarti";
-    if (game && game.type === "bonus") return "Gioco veloce · pensato per due ore";
-    if (game && game.type === "normale") return "Gioco impegnativo · hai più tempo per scervellarti";
+    if (pace === "veloce") return "Gioco veloce · pensato per un'ora e un quarto";
+    if (pace === "impegnativo") return "Gioco impegnativo · hai più tempo per scervellarti · risultati annunciati dopo la chiusura";
+    if (game && game.type === "bonus") return "Gioco veloce · pensato per un'ora e un quarto";
+    if (game && game.type === "normale") return "Gioco impegnativo · hai più tempo per scervellarti · risultati annunciati dopo la chiusura";
     return "";
   }
 

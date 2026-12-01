@@ -65,9 +65,9 @@ Le schede *Classifica* (per giocatrice) e *ClassificaGiochi* (per puntata) si ag
 
 Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 
-- `opensAt` e `closesAt` in formato ISO con fuso **Europe/Rome**, es. `"2026-12-03T19:00:00+01:00"`
-- Alle 19:00 / 09:00 in punto la puntata si apre; alle 21:00 / 23:00 in punto è già chiusa
-- `type`: `"bonus"` (veloce, due ore) oppure `"normale"` (impegnativo, più giorni)
+- `opensAt` e `closesAt` in formato ISO con fuso **Europe/Rome**, es. `"2026-12-03T20:00:00+01:00"`
+- Alle 20:00 / 16:00 in punto la puntata si apre; alle 21:15 / 23:00 in punto è già chiusa
+- `type`: `"bonus"` (veloce, un'ora e un quarto) oppure `"normale"` (impegnativo, più giorni; risultati annunciati dopo la chiusura)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
 - `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `rubik` | `musica`
 - `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato) oppure `"puzzle"`
@@ -90,7 +90,7 @@ La mappatura dei motori alle date è **provvisoria** finché Francesca non asseg
 
 ## Puzzle · «Il fotogramma frantumato» (normale del 5–6 dicembre)
 
-Apre sabato 5 dicembre alle 9:00 e chiude domenica 6 dicembre alle 23:00 (Europe/Rome).
+Apre sabato 5 dicembre alle 16:00 e chiude domenica 6 dicembre alle 23:00 (Europe/Rome).
 
 - **3 immagini a rotazione** (still promozionali di titoli asiatici recenti), assegnate dal **nickname**: stesso nickname → stessa immagine, anche ricaricando, così le vicine non si suggeriscono. Per forzarne una: `imageOverrides: { "Luna": 2 }` (numeri da 1 a 3).
 - L'immagine si **frantuma in 30 pezzi** (griglia 6 × 5, forme a incastro tipo jigsaw uguali per tutte) che si sparpagliano nel vassoio sotto il riquadro tratteggiato. Animazione di frantumazione all'avvio (disattivata con *prefers-reduced-motion*).
@@ -137,4 +137,4 @@ piattaforma_asia/
 node tests/verify.mjs
 ```
 
-Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 19:00, 21:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory, Impiccato e Puzzle (rotazione immagini, aggancio magnetico, aiuto, indizio e titolo, stella, pausa/ripresa, salvataggio, classifica), la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.
+Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 20:00, 21:15, 16:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory, Impiccato e Puzzle (rotazione immagini, aggancio magnetico, aiuto, indizio e titolo, stella, pausa/ripresa, salvataggio, classifica), la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.

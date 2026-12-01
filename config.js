@@ -3,22 +3,22 @@
  *
  * Per cambiare date o giochi basta toccare questo file:
  *   opensAt / closesAt  → ISO con fuso Europe/Rome (CET = +01:00 a dicembre)
- *   type                → "bonus" (veloce, 2 ore) o "normale" (impegnativo, più giorni)
+ *   type                → "bonus" (veloce, 1 ora e 15) o "normale" (impegnativo, più giorni)
  *   pace                → "veloce" | "impegnativo" (etichetta in card)
  *   engine / title / subtitle / data → il gioco di quella puntata
  *
  * Mappatura GIOCHI PROVVISORIA (Francesca non ha ancora detto quale gioco
  * va in ogni data: si cambia solo engine, title, subtitle e data):
- *   3 dic   BONUS    19:00–21:00              → impiccato  (CONFERMATO da Francesca)
- *   5–6 dic NORMALE  09:00 → 23:00            → puzzle  (CONFERMATO da Francesca)
- *   9 dic   BONUS    19:00–21:00              → rubik
- *  11–13 dic NORMALE  09:00 → 23:00            → crittogramma
- *  16 dic   BONUS    19:00–21:00              → musica
- *  18–20 dic NORMALE  09:00 → 23:00            → cruciverba
- *  22 dic   BONUS    19:00–21:00              → impiccato (stessi 5 set del 3 dic, da sostituire)
- *  24–27 dic NORMALE  09:00 → 23:00            → memory
- *  29 dic   BONUS    19:00–21:00              → musica
- *  31 dic   NORMALE  09:00–23:00              → cruciverba
+ *   3 dic   BONUS    20:00–21:15              → impiccato  (CONFERMATO da Francesca)
+ *   5–6 dic NORMALE  16:00 → 23:00            → puzzle  (CONFERMATO da Francesca)
+ *   9 dic   BONUS    20:00–21:15              → rubik
+ *  11–13 dic NORMALE  16:00 → 23:00            → crittogramma
+ *  16 dic   BONUS    20:00–21:15              → musica
+ *  18–20 dic NORMALE  16:00 → 23:00            → cruciverba
+ *  22 dic   BONUS    20:00–21:15              → impiccato (stessi 5 set del 3 dic, da sostituire)
+ *  24–27 dic NORMALE  16:00 → 23:00            → memory
+ *  29 dic   BONUS    20:00–21:15              → musica
+ *  31 dic   NORMALE  16:00–23:00              → cruciverba
  *
  * sheetsEndpoint: incolla qui l'URL della Web App di Google Apps Script.
  * Se resta vuoto, i punteggi si salvano in locale e restano in coda
@@ -230,7 +230,7 @@ window.PiattaformaConfig = {
     ],
     rubik: [
       "Un cubo veloce su colori, film e pop d'Asia. I contenuti di questa puntata arriveranno a breve: intanto puoi già leggere le regole e provare la schermata.",
-      "È un gioco BONUS: pensato per chiudersi in due ore. In classifica conterà il tempo netto."
+      "È un gioco BONUS: pensato per chiudersi in un'ora e un quarto. In classifica conterà il tempo netto."
     ],
     crittogramma: [
       "Decifra un messaggio nascosto tra drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
@@ -253,8 +253,8 @@ window.PiattaformaConfig = {
       engine: "impiccato",
       title: "Impiccato · Il giullare e la forca",
       subtitle: "5 nomi di cinema e musica d'Asia: indovinane almeno 3, il più in fretta possibile",
-      opensAt: "2026-12-03T19:00:00+01:00",
-      closesAt: "2026-12-03T21:00:00+01:00",
+      opensAt: "2026-12-03T20:00:00+01:00",
+      closesAt: "2026-12-03T21:15:00+01:00",
       scoringMode: "parole_e_tempo",
       data: Object.assign({}, IMPICCATO_REGOLE, {
         sets: IMPICCATO_SETS,
@@ -268,7 +268,7 @@ window.PiattaformaConfig = {
       engine: "puzzle",
       title: "Puzzle · Il fotogramma frantumato",
       subtitle: "30 pezzi magnetici da ricomporre: indovina da quale film o serie viene",
-      opensAt: "2026-12-05T09:00:00+01:00",
+      opensAt: "2026-12-05T16:00:00+01:00",
       closesAt: "2026-12-06T23:00:00+01:00",
       scoringMode: "puzzle",
       data: Object.assign({}, PUZZLE_REGOLE, {
@@ -283,8 +283,8 @@ window.PiattaformaConfig = {
       engine: "rubik",
       title: "Rubik · Cubo lampo",
       subtitle: "In arrivo: un cubo veloce su colori, film e pop d'Asia",
-      opensAt: "2026-12-09T19:00:00+01:00",
-      closesAt: "2026-12-09T21:00:00+01:00",
+      opensAt: "2026-12-09T20:00:00+01:00",
+      closesAt: "2026-12-09T21:15:00+01:00",
       scoringMode: "tempo",
       data: {}
     },
@@ -295,7 +295,7 @@ window.PiattaformaConfig = {
       engine: "crittogramma",
       title: "Crittogramma · Messaggi cifrati",
       subtitle: "In arrivo: decifra un messaggio nascosto tra drama e OST",
-      opensAt: "2026-12-11T09:00:00+01:00",
+      opensAt: "2026-12-11T16:00:00+01:00",
       closesAt: "2026-12-13T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: {}
@@ -307,8 +307,8 @@ window.PiattaformaConfig = {
       engine: "musica",
       title: "Bonus musicale · Indovina l'OST",
       subtitle: "Slot pronto per un ascolto lampo (K-pop, C-pop, J-pop, OST)",
-      opensAt: "2026-12-16T19:00:00+01:00",
-      closesAt: "2026-12-16T21:00:00+01:00",
+      opensAt: "2026-12-16T20:00:00+01:00",
+      closesAt: "2026-12-16T21:15:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: {}
     },
@@ -319,7 +319,7 @@ window.PiattaformaConfig = {
       engine: "cruciverba",
       title: "Cruciverba · Sala d'attesa",
       subtitle: "In arrivo: un cruciverba su drama e colonne sonore",
-      opensAt: "2026-12-18T09:00:00+01:00",
+      opensAt: "2026-12-18T16:00:00+01:00",
       closesAt: "2026-12-20T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: {}
@@ -331,8 +331,8 @@ window.PiattaformaConfig = {
       engine: "impiccato",
       title: "Impiccato · Il giullare e la forca (bis)",
       subtitle: "Provvisorio: stessi set del 3 dicembre, da sostituire con nomi nuovi",
-      opensAt: "2026-12-22T19:00:00+01:00",
-      closesAt: "2026-12-22T21:00:00+01:00",
+      opensAt: "2026-12-22T20:00:00+01:00",
+      closesAt: "2026-12-22T21:15:00+01:00",
       scoringMode: "parole_e_tempo",
       data: Object.assign({}, IMPICCATO_REGOLE, {
         sets: IMPICCATO_SETS,
@@ -346,7 +346,7 @@ window.PiattaformaConfig = {
       engine: "memory",
       title: "Memory · Icone d'Asia",
       subtitle: "Trova le 6 coppie di cinema e musica asiatica",
-      opensAt: "2026-12-24T09:00:00+01:00",
+      opensAt: "2026-12-24T16:00:00+01:00",
       closesAt: "2026-12-27T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: {
@@ -367,8 +367,8 @@ window.PiattaformaConfig = {
       engine: "musica",
       title: "Bonus musicale · Caccia all'OST",
       subtitle: "Slot pronto per un ascolto lampo di fine anno",
-      opensAt: "2026-12-29T19:00:00+01:00",
-      closesAt: "2026-12-29T21:00:00+01:00",
+      opensAt: "2026-12-29T20:00:00+01:00",
+      closesAt: "2026-12-29T21:15:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: {}
     },
@@ -379,7 +379,7 @@ window.PiattaformaConfig = {
       engine: "cruciverba",
       title: "Cruciverba · Notte di San Silvestro",
       subtitle: "In arrivo: un cruciverba di fine anno su drama e pop d'Asia",
-      opensAt: "2026-12-31T09:00:00+01:00",
+      opensAt: "2026-12-31T16:00:00+01:00",
       closesAt: "2026-12-31T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: {}
