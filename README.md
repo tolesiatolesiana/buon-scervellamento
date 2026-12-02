@@ -12,6 +12,7 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
   - **Impiccato · Il giullare e la forca** (bonus, 3 dic) — 5 nomi, tastiera italiana, aiuto a ricarica.
   - **Puzzle · Il fotogramma frantumato** (normale, 5–6 dic) — 30 pezzi magnetici con incastri jigsaw, 3 immagini a rotazione.
   - **Dadi K-pop · Chi c'è sul dado?** (bonus, 9 dic) — 5 manche: un dado 3D gira per 10 secondi (nomi di gruppi K-pop in stampatello o forme geometriche), poi si scelgono i gruppi visti da un elenco fisso di 30 + «NON C'È». Punti: +1 per gruppo giusto, −1 per sbagliato (min 0 per manche), «NON C'È» giusto = 1; 15 punti in tutto per tutte; a parità vince il tempo netto. Gruppi, durata e manche si cambiano in `config.js` (`DADI_GRUPPI`, `DADI_REGOLE`). Nessuna musica di sottofondo.
+  - **Emoji-rebus · Che canzone è?** (bonus, 16 dic) — 7 rebus di canzoni K-pop in emoji: titolo da un elenco di 14, gruppo dai 30 del gioco dei dadi, stellina se entrambi giusti. Ordine diverso per ogni giocatrice. Classifica: titoli, stelline, tempo netto. Nessun audio.
   - **Crittogramma · Messaggi cifrati** (normale, 11–13 dic) — 9 frasi di drama asiatici a simboli, a catena: la successiva si apre solo dopo aver decifrato la precedente e risposto a «da quale drama viene?» (stellina ⭐ se indovini; elenco fisso di 19 titoli, 2 tentativi o «salta»). Classifica: frasi decifrate, poi stelline, poi **momento di conclusione** (giorno e ora dell'ultima frase risolta). Dettagli nella sezione dedicata.
 - Tre motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **musica**.
 - Nome/nickname salvato sul telefono, modificabile prima di iniziare.
@@ -72,7 +73,7 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - `type`: `"bonus"` (veloce, un'ora e un quarto) oppure `"normale"` (impegnativo, più giorni; risultati annunciati dopo la chiusura)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
 - `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica`
-- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"`, `"dadi"` oppure `"crittogramma"`
+- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"`, `"dadi"`, `"crittogramma"` oppure `"rebus"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
 La mappatura dei motori alle date è **provvisoria** finché Francesca non assegna il gioco definitivo a ogni puntata: basta cambiare `engine`, `title`, `subtitle` e `data`.
@@ -126,6 +127,13 @@ Le immagini sono state ritagliate in 3:2 e ottimizzate in webp 1200×800 (`asset
 - **Anti-copia**: nel DOM non c'è mai il testo della frase (simboli = SVG, lettere disegnate da un pseudo-elemento CSS), `user-select: none` e `-webkit-touch-callout: none` (niente selezione né pressione lunga), bloccati copia/taglia/incolla/menu contestuale/trascinamento, stampa disattivata sul gioco. Nel `config.js` le frasi sono **offuscate** (XOR + esadecimale) e la chiave dei simboli è diversa per ogni giocatrice (seme = nickname + puntata + frase). Non è una cassaforte (chi apre gli strumenti per sviluppatori può decodificare, e uno screenshot si può sempre fare), ma impedisce il copia-incolla e la ricerca su Google.
 - **Cambiare una frase**: in una console con `core.js` e `games/crittogramma.js` caricati, `GameEngines.crittogramma.encodeText("Nuova frase")` restituisce il testo offuscato da mettere in `cifrata`; `dramaKey` = `PiattaformaCore.hashString(idDrama + "|" + idFrase)`.
 - **Google Sheets** (serve **ri-distribuire `Code.gs`**): le righe del Crittogramma riusano le colonne esistenti (RisposteEsatte/ParoleIndovinate = frasi, TotaleDomande = 9, TempoMs = conclusione − apertura, TempoFormattato = «12 dic 18:40», **Stella = numero di stelline**, Completato = sì/no, AiutiUsati, Errori). Lo script aggiorna la riga della giocatrice solo se migliora e ordina `ClassificaGiochi` per frasi → stelline → momento. Il momento non entra nel tempo totale della classifica generale. Senza la nuova versione dello script la riga resterebbe ferma al primo invio.
+
+## Emoji-rebus · «Che canzone è?» (bonus del 16 dicembre)
+
+- **Gioco**: 7 rebus di canzoni K-pop in emoji (First Snow, Mic Drop, Pirate King, Ring Ding Dong, Don't Wanna Cry, God's Menu, Love Scenario). Per ognuno si sceglie il titolo da un elenco di 14 (le 7 giuste + 7 intruse) e poi il gruppo tra i 30 di `DADI_GRUPPI`. Stellina ⭐ solo se titolo e gruppo sono entrambi giusti; poi si passa al rebus successivo anche in caso di errore.
+- **Ordine**: i 7 rebus e i 14 titoli sono mescolati in modo diverso per ogni giocatrice (seme = nickname + puntata, salvato nello stato e stabile al ricaricamento). Non c'è un ordine di difficoltà fisso.
+- **Classifica**: 1) titoli giusti, 2) stelline, 3) a parità il tempo netto più breve. Nessun audio.
+- **Google Sheets**: le righe riusano le colonne esistenti (ParoleIndovinate = titoli, Stella = numero di stelline, TempoFormattato = mm:ss, Completato). Serve una nuova versione dello script (dopo quella del Crittogramma) perché le stelline entrino negli spareggi e il tempo del rebus conti nel totale generale. Senza lo script nuovo il primo invio arriva lo stesso, ma le stelline possono non ordinare la puntata.
 
 ## Struttura della cartella
 

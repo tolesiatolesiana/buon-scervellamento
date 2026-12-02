@@ -1530,3 +1530,59 @@ body.is-playing footer { padding: 24px 8px 36px; }
 .crit-drama-res { margin: 0; line-height: 1.45; }
 .crit-drama-res.is-pass { color: var(--ok); }
 .crit-drama-res.is-fail { color: var(--warn); }
+
+
+/* ——— Emoji-rebus · Che canzone è? ——— */
+.rebus { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 18px; }
+.rb-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.rb-kicker { margin: 0; color: var(--gold-soft); font: 600 0.82rem var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; }
+.rb-score { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.rb-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 14px 12px 16px;
+}
+.rb-ask { margin: 0 0 8px; text-align: center; font: 600 1.05rem var(--font-serif); color: var(--gold-soft); }
+.rb-emoji {
+  font-size: 3.2rem;
+  line-height: 1.25;
+  text-align: center;
+  letter-spacing: 0.12em;
+  padding: 12px 8px 16px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.rb-step { margin: 10px 0 8px; color: var(--text); font-size: 0.95rem; line-height: 1.4; }
+.rb-titles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rb-choice, .rb-group {
+  min-height: 44px;
+  padding: 6px 10px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: 500 0.88rem/1.2 var(--font-sans);
+  cursor: pointer;
+}
+.rb-choice.is-pick, .rb-group.is-pick {
+  border-color: var(--teal);
+  background: rgba(46, 201, 192, 0.22);
+}
+.rb-choice:disabled, .rb-group:disabled { cursor: default; opacity: 0.95; }
+.rb-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.rb-group { flex: 1 1 calc(50% - 6px); max-width: 100%; }
+@media (min-width: 560px) {
+  .rb-group { flex: 0 1 calc(33.33% - 6px); }
+  .rb-emoji { font-size: 3.8rem; }
+}
+.rb-actions { display: flex; margin-top: 14px; }
+.rb-actions .btn { flex: 1; }
+.rb-actions .btn:disabled { opacity: 0.55; }
+.rb-feedback { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.rb-res { margin: 0; line-height: 1.45; }
+.rb-res.is-pass { color: var(--ok); }
+.rb-res.is-mid { color: var(--warn); }
+.rb-res.is-fail { color: var(--coral-soft); }

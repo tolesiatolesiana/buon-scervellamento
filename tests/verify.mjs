@@ -866,8 +866,99 @@ async function testLogic() {
     expect("crittogramma: stato salvabile (JSON) e senza testo in chiaro", JSON.stringify(JSON.parse(json)) === json && decoded.every(function (t) { return json.indexOf(t.slice(0, 12)) === -1; }));
   }
 
+
+  /* ——— Emoji-rebus ——— */
+  {
+    const rb = engines.musica;
+    const gR = config.games.find(function (g) { return g.id === "2026-12-16-bonus"; });
+    const g29 = config.games.find(function (g) { return g.id === "2026-12-29-bonus"; });
+    const JUST = ["first-snow", "mic-drop", "pirate-king", "ring-ding-dong", "dont-wanna-cry", "gods-menu", "love-scenario"];
+    const DECOY = ["fire", "cheer-up", "kill-this-love", "love-shot", "boombayah", "red-flavor", "psycho"];
+    expect("rebus: motore ready (non è più uno scaffold) e puntata 16 dic 20:00–21:15", rb && rb.ready === true && typeof rb.mount === "function" && gR.engine === "musica" && gR.scoringMode === "rebus" && gR.title === "Emoji-rebus · Che canzone è?" && gR.opensAt === "2026-12-16T20:00:00+01:00" && gR.closesAt === "2026-12-16T21:15:00+01:00");
+    expect("rebus: 7 rebus, 14 titoli, 30 gruppi = elenco dei dadi", gR.data.rebus.length === 7 && gR.data.titoli.length === 14 && gR.data.gruppi.length === 30 && gR.data.gruppi.join("|") === config.games.find(function (g) { return g.id === "2026-12-09-bonus"; }).data.groups.join("|"));
+    expect("rebus: i 7 titoli giusti e le 7 intruse sono tutti nell'elenco, senza doppioni", (function () {
+      const ids = gR.data.titoli.map(function (t) { return t.id; });
+      return new Set(ids).size === 14 && JUST.every(function (id) { return ids.indexOf(id) !== -1; }) && DECOY.every(function (id) { return ids.indexOf(id) !== -1; }) && JUST.every(function (id) { return DECOY.indexOf(id) === -1; });
+    })());
+    expect("rebus: ogni rebus ha un titolo giusto, un gruppo dei 30 e delle emoji", gR.data.rebus.every(function (r) { return JUST.indexOf(r.titleId) !== -1 && gR.data.gruppi.indexOf(r.groupId) !== -1 && r.emoji && r.emoji.length >= 2; }) && new Set(gR.data.rebus.map(function (r) { return r.titleId; })).size === 7);
+    expect("rebus: i gruppi giusti coincidono con le canzoni scelte (EXO, BTS, ATEEZ, SHINEE, SEVENTEEN, STRAY KIDS, IKON)", (function () {
+      const map = {};
+      gR.data.rebus.forEach(function (r) { map[r.titleId] = r.groupId; });
+      return map["first-snow"] === "EXO" && map["mic-drop"] === "BTS" && map["pirate-king"] === "ATEEZ" && map["ring-ding-dong"] === "SHINEE" && map["dont-wanna-cry"] === "SEVENTEEN" && map["gods-menu"] === "STRAY KIDS" && map["love-scenario"] === "IKON";
+    })());
+    expect("rebus: regole e formula (titoli, stelline, tempo netto, niente audio)", Core.FORMULE.rebus && /titoli/.test(Core.FORMULE.rebus) && /stelline/.test(Core.FORMULE.rebus) && /tempo netto/.test(Core.FORMULE.rebus) && config.howto.musica.length >= 4 && /stellina/.test(config.howto.musica.join(" ")) && /diverso per ogni giocatrice/.test(config.howto.musica.join(" ")) && /Non c'è audio/.test(config.howto.musica.join(" ")));
+    expect("rebus: il 29 dic resta uno slot vuoto, non parte il rebus del 16", !rb.hasRebusData(g29.data) && Array.isArray(g29.howTo) && /arriveranno a breve/.test(g29.howTo.join(" ")));
+
+    const fixed = gR.data.rebus.map(function (r) { return r.id; }).join(",");
+    const seenR = new Set();
+    const seenT = new Set();
+    let sameSelf = true, all7 = true, all14 = true;
+    for (let k = 0; k < 120; k++) {
+      const st = rb.createState(gR.data, { playerName: "Giocatrice " + k, gameId: gR.id });
+      const again = rb.createState(gR.data, { playerName: "  giocatrice " + k + " ", gameId: gR.id });
+      if (st.order.join() !== again.order.join() || st.titles.join() !== again.titles.join()) sameSelf = false;
+      if (st.order.slice().sort().join() !== gR.data.rebus.map(function (r) { return r.id; }).slice().sort().join()) all7 = false;
+      if (st.titles.slice().sort().join() !== gR.data.titoli.map(function (t) { return t.id; }).slice().sort().join()) all14 = false;
+      if (st.order.length !== 7 || new Set(st.order).size !== 7 || st.titles.length !== 14 || new Set(st.titles).size !== 14) all7 = false;
+      seenR.add(st.order.join(","));
+      seenT.add(st.titles.join(","));
+    }
+    expect("rebus: 120 giocatrici — 7 rebus e 14 titoli sempre completi, senza doppioni", all7 && all14);
+    expect("rebus: stesso nickname (anche con spazi/maiuscole) → stesso ordine; nickname diversi → ordini diversi", sameSelf && seenR.size > 40 && seenT.size > 40, "ordini rebus=" + seenR.size + " titoli=" + seenT.size);
+    expect("rebus: l'ordine NON è fisso per difficoltà (non è sempre r1…r7)", seenR.size > 1 && !Array.from(seenR).every(function (x) { return x === fixed; }) && rb.createState(gR.data, { playerName: "Francesca", gameId: gR.id }).order.join(",") !== rb.createState(gR.data, { playerName: "Ada", gameId: gR.id }).order.join(","));
+    const tFr = rb.createState(gR.data, { playerName: "Francesca", gameId: gR.id }).titles;
+    const alpha = gR.data.titoli.map(function (t) { return t.id; });
+    expect("rebus: i 14 titoli non sono in un unico ordine fisso alfabetico per tutte", tFr.join(",") !== alpha.join(",") && seenT.size > 1);
+    expect("rebus: ordine salvato nello stato e riutilizzato da validState", (function () {
+      const st = rb.createState(gR.data, { playerName: "Nora", gameId: gR.id });
+      return rb.validState(st, gR.data) === true && rb.createState(gR.data, { playerName: "Nora", gameId: gR.id }).order.join() === st.order.join();
+    })());
+
+    /* gioco: titolo giusto + gruppo giusto = stellina; titolo giusto + gruppo sbagliato = niente stella; si va avanti comunque */
+    const st = rb.createState(gR.data, { playerName: "Francesca", gameId: gR.id });
+    const item0 = rb.currentRebus(st, gR.data);
+    expect("rebus: all'inizio non si conferma senza titolo e gruppo", rb.canConfirm(st) === false && rb.confirm(st, gR.data).ok === false);
+    st.pickTitle = item0.titleId;
+    st.pickGroup = item0.groupId;
+    const c0 = rb.confirm(st, gR.data);
+    expect("rebus: titolo e gruppo giusti → stellina, non ancora completo", c0.ok && c0.titleOk && c0.star && st.answers[0].star === true && st.complete === false && st.i === 0);
+    expect("rebus: dopo la conferma si passa al rebus 2 (anche senza stellina si andrebbe avanti)", rb.goNext(st) === true && st.i === 1);
+    const item1 = rb.currentRebus(st, gR.data);
+    st.pickTitle = item1.titleId;
+    st.pickGroup = item1.groupId === "BTS" ? "EXO" : "BTS";
+    const c1 = rb.confirm(st, gR.data);
+    expect("rebus: titolo giusto e gruppo sbagliato → niente stellina, titolo contato", c1.ok && c1.titleOk && c1.star === false && st.answers[1].titleOk === true);
+    rb.goNext(st);
+    const item2 = rb.currentRebus(st, gR.data);
+    const wrongT = gR.data.titoli.find(function (t) { return t.id !== item2.titleId; }).id;
+    st.pickTitle = wrongT;
+    st.pickGroup = item2.groupId;
+    const c2 = rb.confirm(st, gR.data);
+    expect("rebus: titolo sbagliato (anche con il gruppo giusto) → niente titolo, niente stellina", c2.ok && c2.titleOk === false && c2.star === false);
+    /* completa i restanti in modo misto */
+    while (rb.goNext(st)) {
+      const it = rb.currentRebus(st, gR.data);
+      st.pickTitle = it.titleId;
+      st.pickGroup = it.groupId;
+      rb.confirm(st, gR.data);
+    }
+    const sc = rb.scoreFromState(st, gR.data, 95000);
+    expect("rebus: partita chiusa — 6/7 titoli, 5 stelline (1 giusto, 1 titolo-only, 1 sbagliato, 4 perfetti), scoringMode rebus", st.complete === true && sc.titoliGiusti === 6 && sc.risposteEsatte === 6 && sc.stelle === 5 && sc.totaleDomande === 7 && sc.errori === 1 && sc.completato === true && sc.rebus === true && sc.scoringMode === "rebus" && sc.elapsedMs === 95000, JSON.stringify(sc));
+    expect("rebus: classifica = più titoli, poi più stelline, poi tempo netto", (function () {
+      const mk = function (nm, tit, stl, ms, ts) { return { playerName: nm, gameId: gR.id, scoringMode: "rebus", risposteEsatte: tit, stelle: stl, tempoMs: ms, timestamp: ts }; };
+      return Core.rankResults([
+        mk("A", 7, 3, 50000, "1"), mk("B", 7, 5, 90000, "2"), mk("C", 7, 5, 70000, "3"),
+        mk("D", 6, 6, 1000, "4"), mk("E", 7, 3, 50000, "0")
+      ]).map(function (r) { return r.playerName; }).join("") === "CBEAD";
+    })());
+    expect("rebus: più titoli batte più stelline e un tempo più breve", Core.rankResults([
+      { playerName: "X", scoringMode: "rebus", risposteEsatte: 6, stelle: 6, tempoMs: 1000, timestamp: "1" },
+      { playerName: "Y", scoringMode: "rebus", risposteEsatte: 7, stelle: 0, tempoMs: 200000, timestamp: "2" }
+    ])[0].playerName === "Y");
+  }
+
   /* placeholders presenti */
-  ["cruciverba", "musica"].forEach(function (id) {
+  ["cruciverba"].forEach(function (id) {
     expect("scaffold " + id, engines[id] && typeof engines[id].mount === "function" && engines[id].ready === false);
   });
 }
@@ -1062,6 +1153,43 @@ function testSheetsScript() {
     expect("regressione: Impiccato, Puzzle e Dadi restano come prima (ordine invariato)", sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Ely,Fufi,Dida" && sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-05-normale"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Tina,Pia,Quinn,Rosa,Sara");
     expect("regressione: i giochi non-crittogramma non si aggiornano (duplicato come prima)", post(Object.assign({}, base, { playerName: "Anna", paroleIndovinate: 5, aggiorna: true, timestamp: "2026-12-03T20:10:00+01:00" })).duplicate === true);
   }
+
+  /* ——— Emoji-rebus: titoli, stelline, tempo netto (il tempo ENTRA nel totale generale) ——— */
+  {
+    const GR = "2026-12-16-bonus";
+    const pr = function (name, tit, stelle, ms, ts) {
+      return {
+        gameId: GR, titoloGioco: "Emoji-rebus · Che canzone è?", tipo: "bonus", totaleDomande: 7, scoringMode: "rebus",
+        rebus: true, playerName: name, titoliGiusti: tit, risposteEsatte: tit, stelle: stelle, stella: stelle,
+        errori: 7 - tit, punteggio: tit * 100 + stelle * 10, completato: true,
+        tempoMs: ms, tempoFormattato: (function(t){t=Math.round(t/1000);var m=Math.floor(t/60),sec=t%60;return m+":"+(sec<10?"0":"")+sec;})(ms), timestamp: ts
+      };
+    };
+    expect("doPost rebus accetta Ada", post(pr("Ada", 7, 5, 80000, "2026-12-16T20:30:00+01:00")).ok === true);
+    post(pr("Bea", 7, 6, 120000, "2026-12-16T20:32:00+01:00"));
+    post(pr("Cleo", 7, 6, 90000, "2026-12-16T20:34:00+01:00"));
+    post(pr("Dora", 6, 6, 40000, "2026-12-16T20:36:00+01:00"));
+    post(pr("Eva", 7, 5, 80000, "2026-12-16T20:28:00+01:00"));
+    const lateR = post(pr("Tardi", 7, 7, 1000, "2026-12-16T21:15:00+01:00"));
+    const earlyR = post(pr("Presto", 7, 7, 1000, "2026-12-16T19:59:00+01:00"));
+    expect("rebus: fuori finestra 20:00–21:15 rifiutato", lateR.rejected === true && earlyR.rejected === true);
+    const rowAda = sheets.Risultati.grid.find(function (r) { return r && r[1] === "Ada" && r[2] === GR; });
+    expect("riga Risultati rebus: titoli, stelle (numero), tempo netto mm:ss, completato, non è un puzzle né un crittogramma-data", rowAda[H.indexOf("ParoleIndovinate")] === 7 && rowAda[H.indexOf("TotaleDomande")] === 7 && rowAda[H.indexOf("Stella")] === 5 && rowAda[H.indexOf("TempoMs")] === 80000 && rowAda[H.indexOf("TempoFormattato")] === "1:20" && rowAda[H.indexOf("Completato")] === "sì" && rowAda[H.indexOf("PezziSistemati")] === "" && rowAda[H.indexOf("Superato")] === "" && !/ dic /.test(String(rowAda[H.indexOf("TempoFormattato")])), JSON.stringify(rowAda));
+    const dup = post(pr("Ada", 7, 7, 1000, "2026-12-16T20:40:00+01:00"));
+    expect("rebus: niente aggiornamento del primo invio (un solo risultato, come gli altri bonus)", dup.duplicate === true && sheets.Risultati.grid.filter(function (r) { return r && r[1] === "Ada" && r[2] === GR; }).length === 1 && sheets.Risultati.grid.find(function (r) { return r && r[1] === "Ada" && r[2] === GR; })[H.indexOf("Stella")] === 5);
+    const rbRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === GR; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
+    expect("ClassificaGiochi rebus: titoli, poi stelline, poi tempo netto", rbRank === "Cleo,Bea,Eva,Ada,Dora", rbRank);
+    const top = sheets.ClassificaGiochi.grid.find(function (g) { return g[0] === GR && g[hg.indexOf("Posizione")] === 1; });
+    expect("ClassificaGiochi rebus: colonne titoli, tempo netto, stelline, completato", top[hg.indexOf("ParoleIndovinate")] === 7 && top[hg.indexOf("Superato")] === "" && top[hg.indexOf("TempoFormattato")] === "1:30" && top[hg.indexOf("Completato")] === "sì" && top[hg.indexOf("Stella")] === 6 && top[hg.indexOf("PezziSistemati")] === "", JSON.stringify(top));
+    const hc = ctx.INTESTAZIONE_CLASSIFICA;
+    const onlyR = post(pr("ZetaR", 4, 2, 125000, "2026-12-16T20:50:00+01:00"));
+    expect("doPost rebus accetta chi ha giocato solo questo", onlyR.ok === true);
+    const genZ = sheets.Classifica.grid.find(function (g) { return g && g[hc.indexOf("Giocatrice")] === "ZetaR"; });
+    expect("classifica generale: il tempo NETTO del rebus ENTRA nel totale (a differenza del Crittogramma)", genZ && genZ[hc.indexOf("TempoTotaleFormattato")] === "2:05" && genZ[hc.indexOf("ParoleIndovinate")] === 4, JSON.stringify(genZ));
+    expect("regressione dopo il rebus: ordine Impiccato/Puzzle/Dadi/Crittogramma invariato", sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Ely,Fufi,Dida" && sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-11-normale"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",").indexOf("Dora") === 0);
+  }
+
+
 }
 
 function testFilesAndSw() {
@@ -1089,7 +1217,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v15", /CACHE_NAME = "scervellamento-v15"/.test(sw));
+  expect("cache del service worker = scervellamento-v16", /CACHE_NAME = "scervellamento-v16"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1178,7 +1306,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v15) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v16) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1243,9 +1371,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v15 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v16 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v15 network-first. */
+     arriva già sul SW v16 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1263,14 +1391,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v15") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v16") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v15 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v16 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1285,7 +1413,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v15 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v15") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v16 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v16") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -2883,18 +3011,205 @@ async function testChrome() {
       await ctxC.close();
     }
 
-    await runCritto("Crittogramma mobile 390×844", 390, 844, { touch: true, dsf: 2, shots: {
+    if (!process.env.REBUS_ONLY) await runCritto("Crittogramma mobile 390×844", 390, 844, { touch: true, dsf: 2, shots: {
       regole: path.join(ANTEPRIME, "critto_regole_mobile.png"),
       parziale: path.join(ANTEPRIME, "critto_frase_mobile.png"),
       controllo: path.join(ANTEPRIME, "critto_controllo_mobile.png"),
       risolta: path.join(ANTEPRIME, "critto_risolta_drama_mobile.png"),
       risultato: path.join(ANTEPRIME, "critto_risultato_mobile.png")
     } });
-    await runCritto("Crittogramma desktop 1280×800", 1280, 800, { shots: { parziale: path.join(ANTEPRIME, "critto_frase_desktop.png") } });
-    await runCritto("Crittogramma Android 360×740", 360, 740, { touch: true });
-    await runCrittoFree();
+    if (!process.env.REBUS_ONLY) await runCritto("Crittogramma desktop 1280×800", 1280, 800, { shots: { parziale: path.join(ANTEPRIME, "critto_frase_desktop.png") } });
+    if (!process.env.REBUS_ONLY) await runCritto("Crittogramma Android 360×740", 360, 740, { touch: true });
+    if (!process.env.REBUS_ONLY) await runCrittoFree();
+
+
+    /* ——— Emoji-rebus ——— */
+    async function runRebus(name, width, height, opts) {
+      opts = opts || {};
+      const shots = opts.shots || {};
+      const errors = [];
+      const gR = platCtx.PiattaformaConfig.games.find(function (g) { return g.id === "2026-12-16-bonus"; });
+      const rb = platCtx.GameEngines.musica;
+      const expected = rb.createState(gR.data, { playerName: "Francesca", gameId: gR.id });
+      const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: opts.dsf || 1, serviceWorkers: "block" };
+      if (opts.touch) { ctxOpts.hasTouch = true; ctxOpts.isMobile = true; }
+      const ctxR = await browser.newContext(ctxOpts);
+      const page = await ctxR.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error" && !/Failed to load resource|net::ERR/.test(msg.text())) errors.push("console.error: " + msg.text()); });
+      const posts = [];
+      await ctxR.route("**/script.google.com/**", function (route) {
+        if (route.request().method() === "POST") {
+          try { posts.push(JSON.parse(route.request().postData() || "{}")); } catch (e) { posts.push({}); }
+          route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true }) });
+        } else route.abort();
+      });
+      await ctxR.addInitScript(function (iso) {
+        const Real = Date;
+        const start = Real.parse(iso);
+        if (!localStorage.getItem("__testNow")) localStorage.setItem("__testNow", String(start));
+        /* L'orologio avanza a ritmo reale, così il cronometro netto non resta a zero e la finestra ufficiale non scade. */
+        const now = function () { return Number(localStorage.getItem("__testNow")) || start; };
+        if (!window.__rebusClock) {
+          window.__rebusClock = setInterval(function () {
+            const cur = Number(localStorage.getItem("__testNow")) || start;
+            localStorage.setItem("__testNow", String(cur + 250));
+          }, 250);
+        }
+        function MockDate(a, b, c, d, e, f, g) {
+          if (arguments.length === 0) return new Real(now());
+          if (arguments.length === 1) return new Real(a);
+          return new Real(a, b, c, d, e, f, g);
+        }
+        MockDate.now = now; MockDate.parse = Real.parse.bind(Real); MockDate.UTC = Real.UTC.bind(Real); MockDate.prototype = Real.prototype;
+        window.Date = MockDate;
+        localStorage.setItem("scervellamento_player_name", "Francesca");
+      }, "2026-12-16T20:10:00+01:00");
+
+      await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("article.game-card", { timeout: 8000 });
+      const home = await page.evaluate(function () {
+        const card = document.querySelector('article.game-card[data-id="2026-12-16-bonus"]');
+        return { status: (card.querySelector(".badge-status") || {}).textContent, title: (card.querySelector("h2") || {}).textContent, btn: (card.querySelector("[data-open]") || {}).textContent };
+      });
+      expect(name + ": 16 dic alle 20:10 la card è aperta", /apert/i.test(home.status) && /Emoji-rebus/.test(home.title) && /Inizia/.test(home.btn), JSON.stringify(home));
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-16-bonus"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      const pre = await page.evaluate(function () { return { text: document.body.innerText, timer: !!document.getElementById("timer-readout"), board: !!document.querySelector(".rebus") }; });
+      expect(name + ": regole — 7 rebus, 14 titoli, gruppo, stellina, ordine per giocatrice, classifica tempo netto", /14/.test(pre.text) && /stellina/.test(pre.text) && /diverso per ogni giocatrice/.test(pre.text) && /tempo netto/.test(pre.text) && /Non c'è audio|niente audio|non c'è audio/i.test(pre.text) && !pre.timer && !pre.board, pre.text.slice(0, 400));
+      if (shots.regole) await page.screenshot({ path: shots.regole, fullPage: true });
+      await clickPregameStart(page);
+      await page.waitForSelector(".rebus", { timeout: 8000 });
+      const g0 = await page.evaluate(function () {
+        return {
+          timer: !!(document.getElementById("timer-readout") && getComputedStyle(document.querySelector(".timer-box")).display !== "none"),
+          kicker: (document.querySelector(".rb-kicker") || {}).textContent,
+          emoji: (document.querySelector(".rb-emoji") || {}).textContent,
+          titles: Array.from(document.querySelectorAll("[data-title]")).map(function (b) { return b.getAttribute("data-title"); }),
+          groups: document.querySelectorAll("[data-group]").length,
+          audio: !!document.querySelector("audio, video, iframe")
+        };
+      });
+      expect(name + ": cronometro visibile, rebus 1 di 7, 14 titoli, nessun audio, i gruppi ancora nascosti", g0.timer && /Rebus 1 di 7/.test(g0.kicker) && g0.titles.length === 14 && g0.groups === 0 && !g0.audio && g0.emoji && g0.emoji.length >= 2, JSON.stringify(g0));
+      expect(name + ": i 14 titoli arrivano già mescolati (ordine della giocatrice, non alfabetico fisso per tutte)", g0.titles.join(",") === expected.titles.join(",") && g0.titles.join(",") !== platCtx.PiattaformaConfig.games.find(function (g) { return g.id === "2026-12-16-bonus"; }).data.titoli.map(function (t) { return t.id; }).join(","), g0.titles.join(","));
+      const firstItem = expected.order.map(function (id) { return gR.data.rebus.find(function (r) { return r.id === id; }); })[0];
+      expect(name + ": il primo rebus è quello mescolato per Francesca, non per forza il più facile", g0.emoji.replace(/\s/g, "") === String(firstItem.emoji).replace(/\s/g, ""), g0.emoji + " vs " + firstItem.emoji);
+      if (shots.titoli) await page.screenshot({ path: shots.titoli, fullPage: true });
+
+      /* titolo poi gruppo, conferma con stellina */
+      await page.click('[data-title="' + firstItem.titleId + '"]');
+      await page.waitForSelector("[data-group]");
+      const groupsN = await page.evaluate(function () { return document.querySelectorAll("[data-group]").length; });
+      expect(name + ": dopo il titolo compaiono i 30 gruppi", groupsN === 30);
+      if (shots.gruppo) await page.screenshot({ path: shots.gruppo, fullPage: true });
+      await page.click('[data-group="' + firstItem.groupId + '"]');
+      await page.click("#rb-ok");
+      await page.waitForSelector(".rb-res.is-pass, .rb-feedback");
+      const fb1 = await page.evaluate(function () { return { t: (document.querySelector(".rb-res") || {}).textContent, star: /Stellina/.test((document.querySelector(".rb-res") || {}).textContent || ""), score: (document.getElementById("rb-score") || {}).textContent, next: !!document.getElementById("rb-next") }; });
+      expect(name + ": titolo e gruppo giusti → stellina e «rebus successivo»", fb1.star && /1\/7 titoli/.test(fb1.score) && /⭐ 1/.test(fb1.score) && fb1.next, JSON.stringify(fb1));
+
+      /* ricarica a metà: riparte dallo stesso rebus, stesso ordine */
+      await page.click("#btn-back");
+      await page.waitForSelector("article.game-card");
+      const midCard = await page.evaluate(function () { const c = document.querySelector('article.game-card[data-id="2026-12-16-bonus"]'); return c.textContent; });
+      expect(name + ": in home la partita in corso mostra 1/7 rebus e 1 titolo", /In corso/.test(midCard) && /1\/7 rebus/.test(midCard) && /1 titolo/.test(midCard), midCard.replace(/\s+/g, " ").slice(0, 300));
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-16-bonus"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".rebus");
+      const resumed = await page.evaluate(function () {
+        return { kicker: (document.querySelector(".rb-kicker") || {}).textContent, res: !!(document.querySelector(".rb-res") || {}).textContent, titles: Array.from(document.querySelectorAll("[data-title]")).map(function (b) { return b.getAttribute("data-title"); }) };
+      });
+      expect(name + ": ripresa — stesso rebus 1 già confermato, stessi 14 titoli mescolati", /Rebus 1 di 7/.test(resumed.kicker) && resumed.res && resumed.titles.join(",") === expected.titles.join(","), JSON.stringify(resumed));
+      await page.click("#rb-next");
+      await page.waitForFunction(function () { return /Rebus 2 di 7/.test((document.querySelector(".rb-kicker") || {}).textContent || ""); });
+
+      /* rebus 2: titolo giusto, gruppo sbagliato */
+      const item2 = gR.data.rebus.find(function (r) { return r.id === expected.order[1]; });
+      const wrongG = gR.data.gruppi.find(function (g) { return g !== item2.groupId; });
+      await page.click('[data-title="' + item2.titleId + '"]');
+      await page.waitForSelector("[data-group]");
+      await page.click('[data-group="' + wrongG + '"]');
+      await page.locator("#rb-ok").click();
+      await page.waitForSelector(".rb-res");
+      const fb2 = await page.evaluate(function () { return { t: (document.querySelector(".rb-res") || {}).textContent, score: (document.getElementById("rb-score") || {}).textContent }; });
+      expect(name + ": titolo giusto e gruppo no → niente stellina, 2 titoli", /Titolo giusto/.test(fb2.t) && /niente stellina/.test(fb2.t) && /2\/7 titoli/.test(fb2.score) && /⭐ 1/.test(fb2.score), JSON.stringify(fb2));
+      await page.click("#rb-next");
+
+      /* completa i restanti: 3 sbagliato, 4–7 perfetti */
+      for (let i = 2; i < 7; i++) {
+        await page.waitForFunction(function (n) { return new RegExp("Rebus " + n + " di 7").test((document.querySelector(".rb-kicker") || {}).textContent || ""); }, i + 1);
+        const it = gR.data.rebus.find(function (r) { return r.id === expected.order[i]; });
+        if (i === 2) {
+          const wrongT = expected.titles.find(function (id) { return id !== it.titleId; });
+          await page.click('[data-title="' + wrongT + '"]');
+          await page.waitForSelector("[data-group]");
+          await page.click('[data-group="' + it.groupId + '"]');
+        } else {
+          await page.click('[data-title="' + it.titleId + '"]');
+          await page.waitForSelector("[data-group]");
+          await page.click('[data-group="' + it.groupId + '"]');
+        }
+        await page.locator("#rb-ok").click();
+        await page.waitForSelector(".rb-res");
+        if (i < 6) await page.click("#rb-next");
+      }
+      await page.waitForSelector("#rb-done");
+      await page.click("#rb-done");
+      await page.waitForSelector(".result-card", { timeout: 8000 });
+      await sleep(400);
+      const res = await page.evaluate(function () {
+        return { text: (document.querySelector(".result-card") || {}).innerText || "", pending: window.PiattaformaCore.listPending(localStorage).length };
+      });
+      const last = posts[posts.length - 1];
+      expect(name + ": risultato — 6 / 7 titoli, ⭐ 5, tempo netto (non «concluso il»)", /Titoli indovinati/.test(res.text) && /6 \/ 7/.test(res.text) && /Stelline/.test(res.text) && /⭐ 5/.test(res.text) && /Tempo netto/.test(res.text) && !/Concluso il/.test(res.text), res.text.slice(0, 300));
+      expect(name + ": un solo invio finale (niente parziali), 6 titoli, 5 stelle, scoringMode rebus, completato", res.pending === 0 && last && last.titoliGiusti === 6 && last.stelle === 5 && last.completato === true && last.scoringMode === "rebus" && last.rebus === true && last.parziale !== true && last.playerName === "Francesca" && typeof last.tempoMs === "number" && last.tempoMs > 0, JSON.stringify(last || null));
+      if (shots.risultato) await page.screenshot({ path: shots.risultato, fullPage: true });
+      await page.click("#btn-back-2");
+      await page.waitForSelector("article.game-card");
+      const done = await page.evaluate(function () { return document.querySelector('article.game-card[data-id="2026-12-16-bonus"]').textContent; });
+      expect(name + ": home — «Hai già giocato: 6/7 titoli · ⭐ 5 · …»", /6\/7 titoli/.test(done) && /⭐ 5/.test(done), done.replace(/\s+/g, " ").slice(0, 280));
+      expect(name + ": emoji-rebus zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxR.close();
+    }
+
+    async function runRebusFree() {
+      const errors = [];
+      const ctxR = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+      const page = await ctxR.newPage();
+      const posts = [];
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      await ctxR.route("**/script.google.com/**", function (route) { posts.push(route.request().method()); route.abort(); });
+      await ctxR.addInitScript(function () { localStorage.setItem("scervellamento_player_name", "Francesca"); });
+      await page.goto(url + "?preview=scervella26#/gioco/2026-12-16-bonus", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".rebus");
+      const info = await page.evaluate(function () {
+        const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-16-bonus"; });
+        const st = window.GameEngines.musica.createState(g.data, { playerName: "Francesca", gameId: g.id });
+        const item = g.data.rebus.find(function (r) { return r.id === st.order[0]; });
+        document.querySelector('[data-title="' + item.titleId + '"]').click();
+        return { free: !!document.querySelector(".game-view.is-free"), pending: window.PiattaformaCore.listPending(localStorage).length };
+      });
+      await sleep(200);
+      expect("rebus anteprima: modalità libera e niente invio dopo aver scelto un titolo", info.free && info.pending === 0 && posts.length === 0, JSON.stringify({ info: info, posts: posts.length }));
+      expect("rebus anteprima: zero errori", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxR.close();
+    }
+
+    await runRebus("Emoji-rebus mobile 390×844", 390, 844, { touch: true, dsf: 2, shots: {
+      regole: path.join(ANTEPRIME, "rebus_regole_mobile.png"),
+      titoli: path.join(ANTEPRIME, "rebus_titoli_mobile.png"),
+      gruppo: path.join(ANTEPRIME, "rebus_gruppo_mobile.png"),
+      risultato: path.join(ANTEPRIME, "rebus_risultato_mobile.png")
+    } });
+    await runRebus("Emoji-rebus desktop 1280×800", 1280, 800, { shots: { titoli: path.join(ANTEPRIME, "rebus_titoli_desktop.png") } });
+    await runRebus("Emoji-rebus Android 360×740", 360, 740, { touch: true });
+    await runRebusFree();
 
     if (!process.env.PZ_ONLY) await testSwUpgrade(browser, url);
+
   } finally {
     if (browser) await browser.close();
     await new Promise(function (r) { server.close(function () { r(); }); });

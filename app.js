@@ -205,7 +205,10 @@
       if (pace) html += '<p class="meta">' + escapeHtml(pace) + "</p>";
       html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
       if (official) {
-        html += '<p class="meta">Hai già giocato: ' + (official.citazioniRisolte != null
+        html += '<p class="meta">Hai già giocato: ' + (official.titoliGiusti != null || official.scoringMode === "rebus"
+          ? (official.titoliGiusti != null ? official.titoliGiusti : official.risposteEsatte) + "/" + official.totaleDomande +
+            " titoli · ⭐ " + (official.stelle || 0) + " · " + Core.formatTempo(official.tempoMs)
+          : official.citazioniRisolte != null
           ? official.citazioniRisolte + "/" + official.totaleDomande + " frasi · ⭐ " + (official.stelle || 0) +
             " · concluso " + (official.conclusioneFormattata || "—")
           : official.pezziSistemati != null
@@ -218,6 +221,14 @@
           : official.scoringMode === "dadi"
           ? official.risposteEsatte + "/" + official.totaleDomande + " punti in " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
+      } else if (inProgress && (game.scoringMode === "rebus" || (session.engineState && session.engineState.kind === "rebus"))) {
+        var rbAns = (session.engineState && session.engineState.answers) || [];
+        var rbN = ((session.engineState && session.engineState.order) || []).length || 7;
+        var rbT = rbAns.filter(function (x) { return x && x.titleOk; }).length;
+        var rbS = rbAns.filter(function (x) { return x && x.star; }).length;
+        html += '<p class="meta">In corso · ' + rbAns.filter(Boolean).length + "/" + rbN + " rebus · " + rbT +
+          (rbT === 1 ? " titolo" : " titoli") + " · ⭐ " + rbS +
+          " · tempo netto " + Core.formatTempo((session.timer && session.timer.elapsedMs) || 0) + "</p>";
       } else if (inProgress && game.noTimer) {
         var cq = (session.engineState && session.engineState.q) || [];
         var solvedN = cq.filter(function (x) { return x && x.solved; }).length;
@@ -656,6 +667,15 @@
       result.aiutiUsati = score.aiutiUsati || 0;
     }
 
+    /* Emoji-rebus: titoli, stelline, tempo netto. */
+    if (score.rebus) {
+      result.rebus = true;
+      result.titoliGiusti = score.titoliGiusti;
+      result.stelle = score.stelle;
+      result.stella = score.stelle;
+      result.completato = !!score.completato;
+    }
+
     /* Crittogramma: frasi, stelline e MOMENTO di conclusione (tempoMs = conclusione − apertura, per l'ordinamento). */
     if (score.crittogramma) {
       result.crittogramma = true;
@@ -810,7 +830,14 @@
                 '<p class="puzzle-reveal-meta">' + escapeHtml([result.immagineAnno, result.immaginePiattaforma ? "su " + result.immaginePiattaforma : ""].filter(Boolean).join(" · ")) + "</p>" +
               "</div>"
             : "") +
-          (result.citazioniRisolte != null
+          (result.titoliGiusti != null || result.scoringMode === "rebus"
+            ? '<div class="result-grid">' +
+                '<div><span class="k">Titoli indovinati</span><span class="v">' + (result.titoliGiusti != null ? result.titoliGiusti : result.risposteEsatte) + " / " + result.totaleDomande + "</span></div>" +
+                '<div><span class="k">Stelline</span><span class="v">⭐ ' + (result.stelle || 0) + "</span></div>" +
+                '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>"
+            : result.citazioniRisolte != null
             ? '<div class="result-grid">' +
                 '<div><span class="k">Frasi decifrate</span><span class="v">' + result.citazioniRisolte + " / " + result.totaleDomande + "</span></div>" +
                 '<div><span class="k">Stelline</span><span class="v">⭐ ' + (result.stelle || 0) + "</span></div>" +

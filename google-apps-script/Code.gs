@@ -21,6 +21,11 @@
  * Classifica della puntata = frasi (desc), stelline (desc), a parità MOMENTO DI CONCLUSIONE (asc).
  * Il tempo del Crittogramma NON entra nel tempo totale della classifica generale.
  *
+ * EMOJI-REBUS (16 dicembre): righe con Stella = NUMERO di stelline (come il Crittogramma),
+ * ma TempoFormattato è un tempo netto (es. «4:12»), non una data. Classifica della puntata =
+ * titoli (desc), stelline (desc), tempo netto (asc). Il tempo DEL REBUS entra nel totale generale
+ * (a differenza del Crittogramma, il cui «tempo» è un momento del calendario).
+ *
  * Come si installa (2 minuti):
  *  1. Crea un nuovo Foglio Google (es. "Classifica Scervellamento") e tienilo PRIVATO.
  *  2. Estensioni → Apps Script, cancella il codice di default e incolla QUESTO file.
@@ -203,6 +208,7 @@ function doPost(e) {
 
   var puzzle = data.pezziSistemati !== undefined || data.PezziSistemati !== undefined;
   var crit = !puzzle && (_vero_(data.crittogramma) || data.citazioniRisolte !== undefined);
+  var rebus = !puzzle && !crit && (_vero_(data.rebus) || data.scoringMode === "rebus");
   var riga = [
     data.timestamp || new Date().toISOString(),
     giocatrice,
@@ -217,16 +223,16 @@ function doPost(e) {
     data.statoInvio || "ricevuto",
     // Il puzzle non ha «parole»: la colonna resta vuota e non gonfia la classifica generale.
     puzzle ? "" : _numOr_(data.paroleIndovinate, data.ParoleIndovinate, data.risposteEsatte, data.RisposteEsatte),
-    puzzle || crit ? "" : _siNo_(data.superato != null ? data.superato : data.Superato),
-    puzzle || crit ? "" : _numOr_(data.setAssegnato, data.SetAssegnato),
+    puzzle || crit || rebus ? "" : _siNo_(data.superato != null ? data.superato : data.Superato),
+    puzzle || crit || rebus ? "" : _numOr_(data.setAssegnato, data.SetAssegnato),
     _numOr_(data.aiutiUsati, data.AiutiUsati),
     _numOr_(data.errori, data.Errori),
     puzzle ? _numOr_(data.pezziSistemati, data.PezziSistemati) : "",
-    puzzle || crit ? _siNo_(data.completato != null ? data.completato : data.Completato) : "",
+    puzzle || crit || rebus ? _siNo_(data.completato != null ? data.completato : data.Completato) : "",
     puzzle ? _numOr_(data.tempoEffettivoMs, data.TempoEffettivoMs, data.tempoMs, data.TempoMs) : "",
     puzzle ? _numOr_(data.immagineAssegnata, data.ImmagineAssegnata) : "",
     puzzle ? _siNo_(data.stella != null ? data.stella : data.Stella)
-      : (crit ? _numOr_(data.stelle, data.Stelle, data.stella) : "")
+      : (crit || rebus ? _numOr_(data.stelle, data.Stelle, data.stella) : "")
   ];
   if (crit) {
     /* «12 dic 18:40» deve restare testo: Fogli potrebbe leggerlo come data. */
@@ -325,7 +331,7 @@ function _confrontaClassifica_(a, b) {
  */
 function _confrontaPuntata_(a, b) {
   /* Crittogramma: frasi (desc), stelline (desc), momento di conclusione = tempoMs (asc), poi invio. */
-  if (a.crit && b.crit) {
+  if ((a.crit || a.rebus) && (b.crit || b.rebus)) {
     if (a.parole !== b.parole) return b.parole - a.parole;
     if (a.stelle !== b.stelle) return b.stelle - a.stelle;
     if (a.tempoMs !== b.tempoMs) return a.tempoMs - b.tempoMs;
@@ -344,15 +350,19 @@ function _confrontaPuntata_(a, b) {
 /** Legge una riga della scheda Risultati in un oggetto comodo. */
 function _leggiRiga_(row) {
   var puzzle = row[16] !== "" && row[16] !== undefined;
-  /* Crittogramma: non è un puzzle, ma la colonna Stella contiene il NUMERO di stelline. */
-  var crit = !puzzle && row[20] !== "" && row[20] !== undefined && row[20] !== null;
+  /* Crittogramma / emoji-rebus: la colonna Stella contiene il NUMERO di stelline.
+   * Si distinguono dal formato di TempoFormattato: il Crittogramma ha «12 dic 18:40», il rebus un mm:ss. */
+  var hasStelleNum = !puzzle && row[20] !== "" && row[20] !== undefined && row[20] !== null && !isNaN(Number(row[20]));
+  var crit = hasStelleNum && / dic /.test(String(row[8] || ""));
+  var rebus = hasStelleNum && !crit;
   var parole = puzzle ? 0 : ((row[11] !== "" && row[11] !== undefined) ? Number(row[11]) : Number(row[5] || 0));
   return {
     puzzle: puzzle,
     crit: crit,
-    stelle: crit ? Number(row[20] || 0) : 0,
+    rebus: rebus,
+    stelle: (crit || rebus) ? Number(row[20] || 0) : 0,
     pezzi: puzzle ? Number(row[16] || 0) : 0,
-    completato: (puzzle || crit) && String(row[17] || "") === "sì",
+    completato: (puzzle || crit || rebus) && String(row[17] || "") === "sì",
     tempoEffMs: puzzle ? Number(row[18] || row[7] || 0) : Number(row[7] || 0),
     immagine: puzzle ? row[19] : "",
     stella: puzzle && String(row[20] || "") === "sì",
@@ -425,15 +435,15 @@ function aggiornaClassifica() {
       righeGiochi.push([
         id, i + 1, r.nome,
         r.puzzle ? "" : r.parole,
-        r.puzzle || r.crit ? "" : (r.superato ? "sì" : "no"),
+        r.puzzle || r.crit || r.rebus ? "" : (r.superato ? "sì" : "no"),
         r.puzzle ? _formatMs_(r.tempoMs) : (r.tempoFmt || _formatMs_(r.tempoMs)),
         r.puzzle ? "" : r.set,
         r.aiuti, r.ts,
         r.puzzle ? r.pezzi : "",
-        r.puzzle || r.crit ? (r.completato ? "sì" : "no") : "",
+        r.puzzle || r.crit || r.rebus ? (r.completato ? "sì" : "no") : "",
         r.puzzle ? _formatMs_(r.tempoEffMs) : "",
         r.puzzle ? r.immagine : "",
-        r.puzzle ? (r.stella ? "sì" : "no") : (r.crit ? r.stelle : "")
+        r.puzzle ? (r.stella ? "sì" : "no") : ((r.crit || r.rebus) ? r.stelle : "")
       ]);
     });
   });

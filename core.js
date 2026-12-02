@@ -27,7 +27,9 @@
       "Si entra in classifica solo completando il puzzle (i non completati restano in fondo). A parità di stella e tempo, meno aiuti; poi chi ha inviato prima.",
     crittogramma:
       "Classifica: 1) frasi decifrate (max 9), 2) stelline ⭐ (drama indovinato), 3) a parità vince chi ha concluso per prima: conta il momento (giorno e ora) in cui hai risolto l'ultima frase, " +
-      "più 30 secondi per ogni aiuto usato. Il tempo netto non conta."
+      "più 30 secondi per ogni aiuto usato. Il tempo netto non conta.",
+    rebus:
+      "Classifica: 1) titoli indovinati (max 7), 2) stelline ⭐ (titolo e gruppo giusti), 3) a parità vince il tempo netto più breve. La pausa non conta."
   };
 
   function gameStateKey(gameId) {
@@ -231,8 +233,8 @@
     } else if (mode === "dadi") {
       /* Prima i punti, poi il tempo (meno secondi = più punti): un solo numero ordinabile. */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
-    } else if (mode === "crittogramma") {
-      /* Frasi, poi stelline (la classifica vera usa anche il momento di conclusione). */
+    } else if (mode === "crittogramma" || mode === "rebus") {
+      /* Titoli/frasi, poi stelline (la classifica vera usa anche il tempo o il momento). */
       var stelle = Math.max(0, Number(input && input.stelle) || 0);
       punteggio = esatte * 100 + stelle * 10;
     } else if (mode === "puzzle") {
@@ -604,8 +606,8 @@
     var pa = Number(a.paroleIndovinate != null ? a.paroleIndovinate : a.risposteEsatte) || 0;
     var pb = Number(b.paroleIndovinate != null ? b.paroleIndovinate : b.risposteEsatte) || 0;
     if (pb !== pa) return pb - pa;
-    /* Crittogramma: a parità di frasi contano le stelline (più = meglio), poi il momento di conclusione. */
-    if (a.scoringMode === "crittogramma" && b.scoringMode === "crittogramma") {
+    /* Crittogramma / emoji-rebus: a parità di titoli (o frasi) contano le stelline, poi il tempo/momento. */
+    if (a.stelle != null && b.stelle != null) {
       var sta = Number(a.stelle) || 0;
       var stb = Number(b.stelle) || 0;
       if (sta !== stb) return stb - sta;

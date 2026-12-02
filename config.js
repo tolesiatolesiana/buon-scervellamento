@@ -13,7 +13,7 @@
  *   5–6 dic NORMALE  16:00 → 23:00            → puzzle  (CONFERMATO da Francesca)
  *   9 dic   BONUS    20:00–21:15              → dadi  (Dadi K-pop · Chi c'è sul dado?)
  *  11–13 dic NORMALE  16:00 → 23:00            → crittogramma
- *  16 dic   BONUS    20:00–21:15              → musica
+ *  16 dic   BONUS    20:00–21:15              → emoji-rebus (motore musica.js)
  *  18–20 dic NORMALE  16:00 → 23:00            → cruciverba
  *  22 dic   BONUS    20:00–21:15              → impiccato (stessi 5 set del 3 dic, da sostituire)
  *  24–27 dic NORMALE  16:00 → 23:00            → memory
@@ -267,6 +267,39 @@ var CRITTO_FRASI = [
   { id: "f9", cifrata: "3f2245243f312d4c2f7d78532645353f303f3820081630442052352d254c377b60364336275636383e2076735330313724372d38241e163643263a3f452f2333607353264526242a3a2d41677853333737352c3c253b7b795d", dramaKey: 1172966578 }
 ];
 
+
+/**
+ * Emoji-rebus · Che canzone è? (16 dic).
+ * I 7 rebus giusti + 7 titoli intrusi (elenco da 14). I gruppi sono i 30 di DADI_GRUPPI.
+ * L'ordine dei rebus e dei titoli è mescolato per giocatrice nel motore.
+ */
+var REBUS_TITOLI = [
+  { id: "boombayah", titolo: "Boombayah" },
+  { id: "cheer-up", titolo: "Cheer Up" },
+  { id: "dont-wanna-cry", titolo: "Don't Wanna Cry" },
+  { id: "fire", titolo: "Fire" },
+  { id: "first-snow", titolo: "First Snow" },
+  { id: "gods-menu", titolo: "God's Menu" },
+  { id: "kill-this-love", titolo: "Kill This Love" },
+  { id: "love-scenario", titolo: "Love Scenario" },
+  { id: "love-shot", titolo: "Love Shot" },
+  { id: "mic-drop", titolo: "Mic Drop" },
+  { id: "pirate-king", titolo: "Pirate King" },
+  { id: "psycho", titolo: "Psycho" },
+  { id: "red-flavor", titolo: "Red Flavor" },
+  { id: "ring-ding-dong", titolo: "Ring Ding Dong" }
+];
+
+var REBUS_ITEMS = [
+  { id: "r1", emoji: "❄️1️⃣", titleId: "first-snow", groupId: "EXO" },
+  { id: "r2", emoji: "🎤⬇️", titleId: "mic-drop", groupId: "BTS" },
+  { id: "r3", emoji: "🏴‍☠️👑", titleId: "pirate-king", groupId: "ATEEZ" },
+  { id: "r4", emoji: "💍🔔🔔", titleId: "ring-ding-dong", groupId: "SHINEE" },
+  { id: "r5", emoji: "🚫😭", titleId: "dont-wanna-cry", groupId: "SEVENTEEN" },
+  { id: "r6", emoji: "🙏📜🍽️", titleId: "gods-menu", groupId: "STRAY KIDS" },
+  { id: "r7", emoji: "❤️🎬📝", titleId: "love-scenario", groupId: "IKON" }
+];
+
 window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
@@ -309,8 +342,10 @@ window.PiattaformaConfig = {
       "In classifica: 1) frasi decifrate, 2) stelline, 3) a parità vince chi ha concluso per prima. Conta il giorno e l'ora in cui risolvi l'ultima frase (es. 12 dic 18:40), non il tempo netto."
     ],
     musica: [
-      "Ascolta e indovina l'OST o il brano (K-pop, C-pop, J-pop). I contenuti di questa puntata arriveranno a breve.",
-      "In classifica conteranno le risposte e il tempo netto (la pausa non conta)."
+      "Sette rebus di canzoni K-pop in emoji, uno alla volta. Per ognuno scegli il TITOLO da un elenco di 14 canzoni (le 7 di questa puntata più 7 intruse) e poi il GRUPPO tra i 30 del gioco dei dadi.",
+      "Se indovini sia il titolo sia il gruppo prendi una stellina ⭐ e passi al rebus dopo. Se sbagli il titolo o il gruppo, vedi la soluzione e vai comunque avanti: in classifica conta prima quanti titoli hai indovinato.",
+      "L'ordine dei 7 rebus e dei 14 titoli è diverso per ogni giocatrice (e resta lo stesso se ricarichi la pagina), così non si possono passare le risposte. Non c'è audio.",
+      "È un gioco BONUS: hai un'ora e un quarto. In classifica: 1) titoli giusti, 2) stelline, 3) a parità il tempo netto più breve (la pausa non conta)."
     ],
     cruciverba: [
       "Un cruciverba su drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
@@ -383,12 +418,16 @@ window.PiattaformaConfig = {
       type: "bonus",
       pace: "veloce",
       engine: "musica",
-      title: "Bonus musicale · Indovina l'OST",
-      subtitle: "Slot pronto per un ascolto lampo (K-pop, C-pop, J-pop, OST)",
+      title: "Emoji-rebus · Che canzone è?",
+      subtitle: "7 rebus di canzoni K-pop in emoji: scegli il titolo e il gruppo, prendi le stelline",
       opensAt: "2026-12-16T20:00:00+01:00",
       closesAt: "2026-12-16T21:15:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      data: {}
+      scoringMode: "rebus",
+      data: {
+        rebus: REBUS_ITEMS,
+        titoli: REBUS_TITOLI,
+        gruppi: DADI_GRUPPI.slice()
+      }
     },
     {
       id: "2026-12-18-normale",
@@ -448,6 +487,10 @@ window.PiattaformaConfig = {
       opensAt: "2026-12-29T20:00:00+01:00",
       closesAt: "2026-12-29T21:15:00+01:00",
       scoringMode: "tempo_e_risposte",
+      howTo: [
+        "I contenuti di questa puntata arriveranno a breve.",
+        "È un gioco BONUS: in classifica conteranno le risposte e il tempo netto (la pausa non conta)."
+      ],
       data: {}
     },
     {
