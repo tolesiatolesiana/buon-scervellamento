@@ -228,7 +228,7 @@ var CRITTO_REGOLE = {
   aiutoPrimoSec: 180,      // primo aiuto disponibile 3 minuti dopo l'apertura della frase
   aiutoRicaricaSec: 600,   // poi si ricarica ogni 10 minuti
   aiutiMax: 5,             // al massimo 5 aiuti in tutta la puntata
-  aiutoPenalitaMin: 10     // ogni aiuto sposta il momento di conclusione di +10 minuti
+  aiutoPenalitaSec: 30     // ogni aiuto sposta il momento di conclusione di +30 secondi
 };
 
 /** Elenco fisso dei drama tra cui scegliere (i 9 giusti più alcuni intrusi). Ordine alfabetico. */
@@ -302,10 +302,10 @@ window.PiattaformaConfig = {
     ],
     crittogramma: [
       "Nove frasi di drama asiatici, dalla più facile alla più difficile. Ogni lettera è nascosta da un SIMBOLO: stesso simbolo = stessa lettera. Spazi e punteggiatura si vedono; gli accenti no (è = E, già = GIA).",
-      "Tocca un simbolo e scegli la lettera: in ogni casella il simbolo resta sopra e la lettera che hai scelto compare sotto. La tabella dei simboli ti fa correggere o cancellare in qualsiasi momento. Quando hai finito, «Controlla la frase».",
+      "Tocca un simbolo e scegli la lettera: in ogni casella il simbolo resta sopra e la lettera che hai scelto compare sotto. La tabella dei simboli ti fa correggere o cancellare in qualsiasi momento. Quando premi «Controlla la frase», le lettere giuste si illuminano di verde e restano verdi.",
       "Le frasi si aprono a CATENA: la successiva si sblocca solo dopo aver decifrato la precedente e chiuso la domanda «da quale drama viene?». Se indovini il drama dall'elenco (2 tentativi, oppure salti) prendi una stellina ⭐.",
       "Hai tre giorni: puoi chiudere e riprendere quando vuoi, i progressi restano salvati in questo browser (usa sempre lo stesso telefono o computer). I simboli sono diversi per ogni giocatrice e il testo non si può copiare né selezionare.",
-      "Aiuto 💡: svela la lettera di un simbolo. Si ricarica col tempo (il primo dopo 3 minuti su ogni frase, poi uno ogni 10 minuti, massimo 5 in tutto) e costa +10 minuti sul tuo momento di conclusione.",
+      "Aiuto 💡: svela la lettera di un simbolo. Si ricarica col tempo (il primo dopo 3 minuti su ogni frase, poi uno ogni 10 minuti, massimo 5 in tutto) e costa +30 secondi sul tuo momento di conclusione.",
       "In classifica: 1) frasi decifrate, 2) stelline, 3) a parità vince chi ha concluso per prima. Conta il giorno e l'ora in cui risolvi l'ultima frase (es. 12 dic 18:40), non il tempo netto."
     ],
     musica: [

@@ -160,7 +160,7 @@
   /* ——— Stato ——— */
 
   function newQuoteState() {
-    return { g: {}, lock: {}, solved: false, solvedAt: 0, started: 0, tries: 0, done: false, star: false, pick: null, skipped: false };
+    return { g: {}, lock: {}, ok: {}, miss: {}, solved: false, solvedAt: 0, started: 0, tries: 0, done: false, star: false, pick: null, skipped: false };
   }
 
   function createState(data, now) {
@@ -201,6 +201,10 @@
     var q = state.q[i];
     var L = String(letter || "").toUpperCase();
     if (!q || q.solved || q.lock[sym] || LETTERS.indexOf(L) === -1) return false;
+    if (q.g[sym] !== L) {
+      if (q.ok) delete q.ok[sym];
+      if (q.miss) delete q.miss[sym];
+    }
     q.g[sym] = L;
     return true;
   }
@@ -209,6 +213,8 @@
     var q = state.q[i];
     if (!q || q.solved || q.lock[sym]) return false;
     delete q.g[sym];
+    if (q.ok) delete q.ok[sym];
+    if (q.miss) delete q.miss[sym];
     return true;
   }
 
@@ -240,14 +246,25 @@
     if (!q || q.solved) return { ok: false, reason: "already" };
     if (!canOpen(state, i)) return { ok: false, reason: "locked" };
     if (!allFilled(prep[i], q)) return { ok: false, reason: "incomplete" };
+    markChecked(prep[i], q);
     if (!isCorrect(prep[i], q)) {
       state.errori += 1;
-      return { ok: false, reason: "wrong" };
+      return { ok: false, reason: "wrong", okCount: Object.keys(q.ok || {}).length };
     }
     q.solved = true;
     q.solvedAt = now || Date.now();
     prep[i].cipher.symbols.forEach(function (s) { q.g[s] = prep[i].cipher.letterOf[s]; });
     return { ok: true, reason: "solved" };
+  }
+
+  /** Dopo «Controlla la frase»: le lettere giuste si illuminano e restano verdi; le altre no. */
+  function markChecked(prepQ, q) {
+    q.ok = {};
+    q.miss = {};
+    prepQ.cipher.symbols.forEach(function (s) {
+      if (q.g[s] === prepQ.cipher.letterOf[s]) q.ok[s] = true;
+      else if (q.g[s]) q.miss[s] = true;
+    });
   }
 
   function dramaMatches(prepQ, dramaId) {
@@ -300,8 +317,23 @@
       firstMs: Math.max(0, Number(data && data.aiutoPrimoSec) || 180) * 1000,
       cooldownMs: Math.max(0, Number(data && data.aiutoRicaricaSec) || 600) * 1000,
       max: Math.max(0, Number(data && data.aiutiMax) || 5),
-      penaltyMs: Math.max(0, Number(data && data.aiutoPenalitaMin) || 10) * 60000
+      penaltyMs: (data && data.aiutoPenalitaSec != null)
+        ? Math.max(0, Number(data.aiutoPenalitaSec) || 0) * 1000
+        : (data && data.aiutoPenalitaMin != null)
+          ? Math.max(0, Number(data.aiutoPenalitaMin) || 0) * 60000
+          : 30000
     };
+  }
+
+  function penaltyLabel(ms) {
+    var n = Math.round(Math.max(0, Number(ms) || 0) / 1000);
+    if (n === 0) return "0 secondi";
+    if (n === 30) return "30 secondi";
+    if (n % 60 === 0) {
+      var m = n / 60;
+      return m === 1 ? "1 minuto" : m + " minuti";
+    }
+    return n === 1 ? "1 secondo" : n + " secondi";
   }
 
   /** Quando sarà disponibile il prossimo aiuto per la frase i (null = finiti). */
@@ -454,7 +486,8 @@
             return '<span class="cc cc-p"><i class="cc-sym"></i><i class="cc-let" data-l="' + esc(c.ch) + '"></i></span>';
           }
           var letter = q.solved ? c.ch : (q.g[c.sym] || "");
-          var cls = "cc" + (state.selected === c.sym && !q.solved ? " is-sel" : "") + (q.solved ? " is-ok" : "") + (q.lock[c.sym] ? " is-lock" : "") + (bad[c.sym] && !q.solved ? " is-bad" : "");
+          var lit = q.solved || (q.ok && q.ok[c.sym]);
+          var cls = "cc" + (state.selected === c.sym && !q.solved ? " is-sel" : "") + (lit ? " is-ok" : "") + (q.lock[c.sym] ? " is-lock" : "") + (q.miss && q.miss[c.sym] && !lit ? " is-miss" : "") + (bad[c.sym] && !lit && !q.solved ? " is-bad" : "");
           return '<span class="' + cls + '" data-s="' + c.sym + '"><i class="cc-sym">' + symbolSvg(c.sym) +
             '</i><i class="cc-let" data-l="' + esc(letter) + '"></i></span>';
         }).join("") + "</span>";
@@ -466,7 +499,8 @@
       var q = state.q[i];
       var bad = conflictSymbols(p, q);
       return p.cipher.symbols.map(function (s) {
-        var cls = "lg" + (state.selected === s && !q.solved ? " is-sel" : "") + (bad[s] ? " is-bad" : "") + (q.lock[s] ? " is-lock" : "") + (q.solved ? " is-ok" : "");
+        var lit = q.solved || (q.ok && q.ok[s]);
+        var cls = "lg" + (state.selected === s && !q.solved ? " is-sel" : "") + (bad[s] && !lit ? " is-bad" : "") + (q.lock[s] ? " is-lock" : "") + (lit ? " is-ok" : "") + (q.miss && q.miss[s] && !lit ? " is-miss" : "");
         var letter = q.solved ? p.cipher.letterOf[s] : (q.g[s] || "");
         return '<button type="button" class="' + cls + '" data-lg="' + s + '"' + (q.solved ? " disabled" : "") + ">" +
           '<i class="cc-sym">' + symbolSvg(s) + '</i><i class="cc-let" data-l="' + esc(letter) + '"></i></button>';
@@ -552,13 +586,13 @@
         '<div class="crit" data-crit="1">' +
           '<div class="crit-strip" role="group" aria-label="Le nove frasi">' + stripHtml() + "</div>" +
           '<p class="crit-score" id="crit-score">' + esc(scoreLine()) + "</p>" +
-          '<div class="crit-card">' +
+          '<div class="crit-card' + (q.solved ? ' is-solved' : '') + '">' +
             '<p class="crit-kicker">Frase ' + (i + 1) + " di " + state.q.length +
               (q.solved ? " · decifrata ✔" : "") + "</p>" +
             '<div class="crit-phrase" id="crit-phrase" role="img" aria-label="Frase cifrata a simboli">' + phraseHtml(i) + "</div>" +
             (q.solved
               ? ""
-              : '<p class="crit-tip">Tocca un simbolo, poi scegli la lettera: <strong>sopra resta sempre il simbolo</strong>, sotto compare la lettera che hai scelto. Gli accenti non ci sono (è = E, già = GIA).</p>' +
+              : '<p class="crit-tip">Tocca un simbolo, poi scegli la lettera: <strong>sopra resta sempre il simbolo</strong>, sotto compare la lettera che hai scelto. Quando premi «Controlla la frase», le lettere giuste si illuminano di verde e restano verdi. Gli accenti non ci sono (è = E, già = GIA).</p>' +
                 '<div class="crit-legend" id="crit-legend" aria-label="Tabella simboli e lettere scelte">' + legendHtml(i) + "</div>" +
                 '<div class="crit-keys" id="crit-keys">' + keysHtml(i) + "</div>" +
                 '<div class="crit-actions">' +
@@ -629,7 +663,7 @@
       var res = checkPhrase(state, prep, i, clock());
       if (res.reason === "incomplete") { setMsg("Mancano ancora delle lettere: ogni simbolo deve averne una."); return; }
       if (res.reason === "wrong") {
-        message = "Non ci siamo ancora: qualche lettera è sbagliata. Riguarda la tabella e correggi.";
+        message = "Non ci siamo ancora: le lettere verdi sono giuste, le altre vanno corrette.";
         persist();
         render();
         return;
@@ -654,7 +688,7 @@
         return;
       }
       var r = helpRules(data);
-      message = "Svelata la lettera " + res.letter + ": +" + Math.round(r.penaltyMs / 60000) + " minuti sul tuo momento di conclusione.";
+      message = "Svelata la lettera " + res.letter + ": +" + penaltyLabel(r.penaltyMs) + " sul tuo momento di conclusione.";
       var nxt = nextUnassigned(i, state.selected);
       if (nxt != null) state.selected = nxt;
       afterChange();
@@ -811,6 +845,8 @@
     allFilled: allFilled,
     conflictSymbols: conflictSymbols,
     checkPhrase: checkPhrase,
+    markChecked: markChecked,
+    penaltyLabel: penaltyLabel,
     guessDrama: guessDrama,
     skipDrama: skipDrama,
     dramaTitle: dramaTitle,

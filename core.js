@@ -27,7 +27,7 @@
       "Si entra in classifica solo completando il puzzle (i non completati restano in fondo). A parità di stella e tempo, meno aiuti; poi chi ha inviato prima.",
     crittogramma:
       "Classifica: 1) frasi decifrate (max 9), 2) stelline ⭐ (drama indovinato), 3) a parità vince chi ha concluso per prima: conta il momento (giorno e ora) in cui hai risolto l'ultima frase, " +
-      "più 10 minuti per ogni aiuto usato. Il tempo netto non conta."
+      "più 30 secondi per ogni aiuto usato. Il tempo netto non conta."
   };
 
   function gameStateKey(gameId) {
@@ -147,6 +147,7 @@
         month: "short",
         hour: "numeric",
         minute: "2-digit",
+        second: "2-digit",
         hour12: false,
         hourCycle: "h23"
       }).formatToParts(d);
@@ -177,7 +178,8 @@
     if (!p) return "—";
     var h = String(parseInt(p.hour, 10)).padStart(2, "0");
     var m = String(p.minute == null ? "00" : p.minute).padStart(2, "0");
-    return p.day + " " + p.month + " " + h + ":" + m;
+    var sec = String(p.second == null ? "00" : p.second).padStart(2, "0");
+    return p.day + " " + p.month + " " + h + ":" + m + (sec === "00" ? "" : ":" + sec);
   }
 
   function formatDay(parts) {

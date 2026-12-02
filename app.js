@@ -165,10 +165,23 @@
 
   /* ——— HOME ——— */
 
+
+  var FOOTER_BASE = "Piattaforma pronta anche offline · i punteggi si salvano sul telefono e partono verso la classifica privata appena torna la connessione. ";
+  function updateFooter(game) {
+    var el = $("site-footer");
+    if (!el) return;
+    el.textContent = FOOTER_BASE + (
+      game && (game.noTimer || game.scoringMode === "crittogramma")
+        ? "In classifica conta il momento in cui concludi (giorno e ora), non il tempo netto."
+        : "Tempo netto: la pausa non conta."
+    );
+  }
+
   function renderHome() {
     teardownGame();
     document.body.classList.remove("is-playing");
     state.view = "home";
+    updateFooter(null);
     var games = config.games || [];
     var html = '<h2 class="section-title">Il calendario dei giochi</h2><div class="grid-games">';
     games.forEach(function (game) {
@@ -333,6 +346,7 @@
   }
 
   function renderLocked(game) {
+    updateFooter(game);
     main.innerHTML =
       '<div class="game-view pregame">' +
         '<div class="game-head">' +
@@ -359,6 +373,7 @@
 
   function renderPregame(game, info) {
     info = info || {};
+    updateFooter(game);
     var status = info.status || Core.getGameStatus(game, nowMs(), { preview: state.preview });
     var official = info.official;
     var session = info.session;
@@ -468,6 +483,7 @@
     var status = info.status || Core.getGameStatus(game, nowMs(), { preview: state.preview });
     state.game = game;
     state.freePlay = isFreePlayFor(game) || status === "closed" || status === "preview";
+    updateFooter(game);
 
     var engine = (window.GameEngines || {})[game.engine];
     if (!engine || typeof engine.mount !== "function") {
@@ -745,6 +761,7 @@
 
   function renderResult(game, result, flags) {
     flags = flags || {};
+    updateFooter(game);
     var pending = Core.listPending(storage).some(function (x) { return x.gameId === game.id && x.playerName === playerName(); });
     var endpoint = (config.sheetsEndpoint || "").trim();
     var free = !!flags.freePlay;
