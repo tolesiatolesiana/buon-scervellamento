@@ -62,7 +62,7 @@ function loadPlatform() {
     "games/cruciverba.js",
     "games/crittogramma.js",
     "games/puzzle.js",
-    "games/rubik.js",
+    "games/dadi.js",
     "games/musica.js"
   ];
   for (const f of files) {
@@ -165,7 +165,7 @@ async function testLogic() {
   expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
   expect("preview non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
   expect("codice anteprima non banale (non è 1)", typeof config.previewCode === "string" && config.previewCode === "scervella26" && config.previewCode !== "1" && config.previewCode.length >= 8);
-  ["impiccato", "puzzle", "memory", "rubik", "crittogramma", "musica", "cruciverba"].forEach(function (id) {
+  ["impiccato", "puzzle", "memory", "dadi", "crittogramma", "musica", "cruciverba"].forEach(function (id) {
     expect("Come si gioca presente per il motore " + id, Array.isArray(config.howto[id]) && config.howto[id].length >= 1 && config.howto[id].every(function (t) { return t && t.length > 20; }));
   });
   expect("etichetta BONUS / NORMALE", Core.typeLabel(bonus3) === "BONUS" && Core.typeLabel(normale56) === "NORMALE");
@@ -279,9 +279,9 @@ async function testLogic() {
   /* ——— Impiccato: configurazione, set per nickname, regole, aiuto, classifica ——— */
   const imp = engines.impiccato;
   const gImp = byId("2026-12-03-bonus");
-  const gRubik = byId("2026-12-09-bonus");
+  const gDadi = byId("2026-12-09-bonus");
   expect("3 dic è l'Impiccato (bonus 20:00–21:15)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T20:00:00+01:00" && gImp.closesAt === "2026-12-03T21:15:00+01:00");
-  expect("9 dic è il Rubik", gRubik.engine === "rubik" && gRubik.type === "bonus");
+  expect("9 dic sono i Dadi K-pop (bonus 20:00–21:15)", gDadi.engine === "dadi" && gDadi.type === "bonus" && gDadi.scoringMode === "dadi" && gDadi.title === "Dadi K-pop · Chi c'è sul dado?" && gDadi.opensAt === "2026-12-09T20:00:00+01:00" && gDadi.closesAt === "2026-12-09T21:15:00+01:00");
   expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
   expect("motore impiccato ready", imp && imp.ready === true);
 
@@ -641,8 +641,102 @@ async function testLogic() {
     return b.map(function (r) { return r.playerName; }).join("") === "YXZ";
   })());
 
+  /* ——— Dadi K-pop ——— */
+  {
+    const dd = engines.dadi;
+    const GRUPPI = ["BTOB", "SEVENTEEN", "EXO", "BTS", "FTISLAND", "MONSTA X", "BLACKPINK", "PENTAGON", "THE ROSE", "VIXX", "ATEEZ", "A.C.E", "ONEWE", "SHINEE", "GOLDEN CHILD", "VICTON", "N.FLYING", "ENHYPEN", "SF9", "TREASURE", "ZEROBASEONE", "ASTRO", "MAMAMOO", "TWICE", "STRAY KIDS", "NCT 127", "DAY6", "RED VELVET", "ITZY", "IKON"];
+    expect("dadi: motore ready e niente più scaffold rubik", dd && dd.ready === true && typeof dd.mount === "function" && !engines.rubik);
+    expect("dadi: i 30 gruppi esatti (ortografia corretta), senza doppioni", gDadi.data.groups.length === 30 && new Set(gDadi.data.groups).size === 30 && GRUPPI.every(function (g) { return gDadi.data.groups.indexOf(g) !== -1; }) && ["MONSTAX", "GOLDEN CHILDE", "VICTION", "NFLYING"].every(function (g) { return gDadi.data.groups.indexOf(g) === -1; }));
+    expect("dadi: elenco risposte fisso = 30 gruppi in ordine alfabetico", (function () { const l = dd.answerList(gDadi.data); return l.length === 30 && l.join("|") === l.slice().sort(function (a, b) { return a.localeCompare(b, "it"); }).join("|"); })());
+    expect("dadi: 5 manche, 10 secondi, 15 punti", gDadi.data.rounds === 5 && gDadi.data.watchSec === 10 && gDadi.data.totalPoints === 15);
+    expect("dadi: scoringMode e formula documentata", Core.FORMULE.dadi && /NON C'È/.test(Core.FORMULE.dadi) && /15/.test(Core.FORMULE.dadi) && config.howto.dadi.length >= 4 && config.howto.dadi.join(" ").indexOf("−1") !== -1);
+
+    const counts = {};
+    let genOk = true; let genWhy = "";
+    const seenFirst = new Set();
+    for (let i = 0; i < 300; i++) {
+      const st = dd.createState(gDadi.data, { playerName: "Giocatrice" + i, gameId: gDadi.id });
+      const all = [];
+      let sum = 0;
+      if (st.dice.length !== 5 || st.totalPoints !== 15) { genOk = false; genWhy = "n dadi/totale " + i; }
+      st.dice.forEach(function (d) {
+        const k = d.groups.length;
+        counts[k] = (counts[k] || 0) + 1;
+        sum += Math.max(1, k);
+        d.groups.forEach(function (g) { all.push(g); });
+        const gf = d.faces.filter(function (f) { return f.type === "group"; });
+        const sf = d.faces.filter(function (f) { return f.type === "shape"; });
+        if (d.faces.length !== 6 || gf.length !== k || k > 6) { genOk = false; genWhy = "facce " + i; }
+        if (gf.map(function (f) { return f.label; }).sort().join() !== d.groups.slice().sort().join()) { genOk = false; genWhy = "label " + i; }
+        if (new Set(sf.map(function (f) { return f.shape; })).size !== sf.length) { genOk = false; genWhy = "forme ripetute " + i; }
+        if (!d.faces.every(function (f) { return dd.HIGHLIGHTERS.indexOf(f.color) !== -1 && (f.type === "group" || dd.PASTELS.indexOf(f.pastel) !== -1); })) { genOk = false; genWhy = "colori " + i; }
+        if (d.order.length !== 12 || [0, 1].some(function (lap) { return d.order.slice(lap * 6, lap * 6 + 6).slice().sort().join() !== "0,1,2,3,4,5"; })) { genOk = false; genWhy = "ordine " + i; }
+      });
+      if (sum !== 15) { genOk = false; genWhy = "somma " + i; }
+      if (new Set(all).size !== all.length || !all.every(function (g) { return gDadi.data.groups.indexOf(g) !== -1; })) { genOk = false; genWhy = "gruppi ripetuti " + i; }
+      seenFirst.add(st.dice[0].groups.join());
+    }
+    expect("dadi: 300 giocatrici — 5 dadi, 6 facce, 0–6 gruppi, nessun gruppo ripetuto, somma punti max = 15, colori ammessi", genOk, genWhy);
+    expect("dadi: il numero di gruppi varia davvero (0 e 6 compaiono, tutti i valori 0–6)", [0, 1, 2, 3, 4, 5, 6].every(function (k) { return counts[k] > 0; }), JSON.stringify(counts));
+    expect("dadi: dadi diversi per giocatrici diverse, uguali per la stessa", seenFirst.size > 50 && JSON.stringify(dd.createState(gDadi.data, { playerName: " francesca ", gameId: gDadi.id }).dice) === JSON.stringify(dd.createState(gDadi.data, { playerName: "Francesca", gameId: gDadi.id }).dice));
+
+    /* geometria: ogni vista porta la faccia di fronte e dritta */
+    const rx = function (a) { a = a * Math.PI / 180; return [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]]; };
+    const ry = function (a) { a = a * Math.PI / 180; return [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]]; };
+    const mul = function (A, B) { return A.map(function (r, i) { return [0, 1, 2].map(function (j) { return r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]; }); }); };
+    let geomOk = true;
+    const normals = new Set();
+    for (let f = 0; f < 6; f++) {
+      const P = mul(rx(dd.FACE_PLACE[f].fx), ry(dd.FACE_PLACE[f].fy));
+      const V = mul(rx(dd.FACE_VIEW[f][0]), ry(dd.FACE_VIEW[f][1]));
+      const M = mul(V, P);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (Math.abs(M[i][j] - (i === j ? 1 : 0)) > 1e-9) geomOk = false;
+      normals.add(P.map(function (r) { return Math.round(r[2]); }).join());
+    }
+    expect("dadi: geometria 3D — 6 normali distinte e vista di ogni faccia = identità (faccia frontale e testo dritto)", geomOk && normals.size === 6);
+    const st0 = dd.createState(gDadi.data, { playerName: "Francesca", gameId: gDadi.id });
+    const path0 = dd.buildPath(st0.dice[0].order);
+    expect("dadi: percorso — 12 tappe, ogni faccia due volte, ai tempi esatti la faccia è di fronte", path0.length === 12 && path0.every(function (pt, i) { const v = dd.FACE_VIEW[st0.dice[0].order[i]]; return ((pt[0] - v[0]) % 360 + 360) % 360 === 0 && ((pt[1] - v[1]) % 360 + 360) % 360 === 0; }) && (function () { const r = dd.rotationAt(path0, 10000, 10000, false); return r[0] === path0[11][0] && r[1] === path0[11][1]; })() && (function () { const r = dd.rotationAt(path0, 0, 10000, false); return r[0] === path0[0][0]; })());
+    const midRot = dd.rotationAt(path0, 10000 * 0.5 / 11, 10000, false);
+    expect("dadi: tra due facce il dado è in movimento", midRot[0] !== path0[0][0] || midRot[1] !== path0[0][1]);
+    const reduced = dd.rotationAt(path0, 10000 * 3.4 / 11, 10000, true);
+    expect("dadi: movimento ridotto = salti da faccia a faccia", reduced[0] === path0[3][0] && reduced[1] === path0[3][1]);
+
+    /* punteggio per manche */
+    const dieWith = function (g) { return { groups: g }; };
+    const sr = dd.scoreRound;
+    expect("dadi: +1 per gruppo giusto, −1 per sbagliato, mai sotto zero", sr(dieWith(["BTS", "EXO", "ITZY"]), ["BTS", "EXO", "ITZY"]).points === 3 && sr(dieWith(["BTS", "EXO", "ITZY"]), ["BTS", "EXO", "TWICE"]).points === 1 && sr(dieWith(["BTS"]), ["TWICE", "EXO"]).points === 0 && sr(dieWith(["BTS", "EXO"]), ["BTS", "TWICE", "VIXX"]).points === 0 && sr(dieWith(["BTS", "EXO"]), ["BTS"]).points === 1);
+    expect("dadi: «NON C'È» giusto = 1, sbagliato = 0; gruppi su dado vuoto = 0", sr(dieWith([]), [dd.NONE_ID]).points === 1 && sr(dieWith(["BTS"]), [dd.NONE_ID]).points === 0 && sr(dieWith([]), ["BTS"]).points === 0 && sr(dieWith([]), [dd.NONE_ID]).max === 1 && sr(dieWith(["A", "B"]), []).max === 2);
+    expect("dadi: «NON C'È» è esclusivo", dd.toggleSelection(["BTS", "EXO"], dd.NONE_ID).join() === dd.NONE_ID && dd.toggleSelection([dd.NONE_ID], "BTS").join() === "BTS" && dd.toggleSelection(["BTS"], "BTS").length === 0 && dd.toggleSelection(["BTS"], "EXO").join() === "BTS,EXO");
+
+    /* partita completa e classifica */
+    const play = function (name, picker) {
+      let st = dd.createState(gDadi.data, { playerName: name, gameId: gDadi.id });
+      for (let r = 0; r < 5; r++) {
+        st = Object.assign({}, st, { phase: "answer" });
+        const sel = picker(st.dice[r], r);
+        sel.forEach(function (id) { st = Object.assign({}, st, { selection: dd.toggleSelection(st.selection, id) }); });
+        st = dd.submitAnswer(st);
+      }
+      return st;
+    };
+    const perfect = play("Francesca", function (d) { return d.groups.length ? d.groups : [dd.NONE_ID]; });
+    expect("dadi: partita perfetta = 15/15, completa", perfect.complete === true && perfect.points === 15 && perfect.wrong === 0 && perfect.answers.length === 5);
+    const empty = dd.submitAnswer(Object.assign({}, dd.createState(gDadi.data, { playerName: "X", gameId: gDadi.id }), { phase: "answer" }));
+    expect("dadi: senza nessuna scelta non si conferma", empty.answers.length === 0 && empty.round === 0);
+    const bad = play("Francesca", function () { return ["BTS", "TWICE", "EXO"]; });
+    expect("dadi: tutte sbagliate → punti ≥ 0 e ≤ 15", bad.points >= 0 && bad.points < 15);
+    const sPerfect = dd.scoreFromState(perfect, gDadi, 95000);
+    expect("dadi: risultato — risposteEsatte = punti, totale 15, scoringMode dadi", sPerfect.risposteEsatte === 15 && sPerfect.totaleDomande === 15 && sPerfect.scoringMode === "dadi" && sPerfect.paroleIndovinate == null && sPerfect.punteggio === 150000 + 9999 - 95);
+    const mk = function (pts, ms, ts, nm) { return { playerName: nm, gameId: gDadi.id, risposteEsatte: pts, tempoMs: ms, timestamp: ts, punteggio: Core.computeScore({ scoringMode: "dadi", elapsedMs: ms, risposteEsatte: pts }).punteggio }; };
+    const ranked = Core.compareRanking;
+    const rows9 = [mk(12, 100000, "2026-12-09T20:30:00Z", "B"), mk(14, 300000, "2026-12-09T20:31:00Z", "A"), mk(12, 90000, "2026-12-09T20:32:00Z", "C"), mk(12, 90000, "2026-12-09T20:20:00Z", "D")].sort(ranked);
+    expect("dadi: classifica = più punti, a parità tempo netto, poi invio", rows9.map(function (r) { return r.playerName; }).join("") === "ADCB", rows9.map(function (r) { return r.playerName; }).join(""));
+    expect("dadi: punteggio numerico coerente con la classifica (più punti batte più veloce)", Core.computeScore({ scoringMode: "dadi", elapsedMs: 900000, risposteEsatte: 13 }).punteggio > Core.computeScore({ scoringMode: "dadi", elapsedMs: 5000, risposteEsatte: 12 }).punteggio);
+  }
+
   /* placeholders presenti */
-  ["cruciverba", "crittogramma", "rubik", "musica"].forEach(function (id) {
+  ["cruciverba", "crittogramma", "musica"].forEach(function (id) {
     expect("scaffold " + id, engines[id] && typeof engines[id].mount === "function" && engines[id].ready === false);
   });
 }
@@ -762,6 +856,19 @@ function testSheetsScript() {
     const q = sheets.Classifica.grid.filter(function (g) { return g[hc.indexOf("Giocatrice")] === "Quinn"; })[0];
     return q && q[hc.indexOf("TempoTotaleFormattato")] === "11:40";
   })());
+  /* Dadi K-pop: Code.gs accetta la riga senza paroleIndovinate (usa risposteEsatte) e la finestra del 9 dic */
+  const dbase = { gameId: "2026-12-09-bonus", titoloGioco: "Dadi K-pop · Chi c'è sul dado?", tipo: "bonus", totaleDomande: 15, scoringMode: "dadi" };
+  [["Dida", 12, 100000, "2026-12-09T20:30:00+01:00"], ["Ely", 14, 300000, "2026-12-09T20:35:00+01:00"], ["Fufi", 12, 90000, "2026-12-09T21:00:00+01:00"]].forEach(function (r) {
+    const res = post(Object.assign({}, dbase, { playerName: r[0], risposteEsatte: r[1], errori: 1, tempoMs: r[2], tempoFormattato: "x", punteggio: r[1] * 10000, timestamp: r[3] }));
+    expect("doPost dadi accetta " + r[0], res.ok === true && res.duplicate === false, JSON.stringify(res));
+  });
+  const lateD = post(Object.assign({}, dbase, { playerName: "Tardi", risposteEsatte: 15, tempoMs: 1000, timestamp: "2026-12-09T21:15:00+01:00" }));
+  const earlyD = post(Object.assign({}, dbase, { playerName: "Presto", risposteEsatte: 15, tempoMs: 1000, timestamp: "2026-12-09T19:59:00+01:00" }));
+  expect("doPost dadi rifiuta fuori dalla finestra 20:00–21:15", lateD.rejected === true && earlyD.rejected === true);
+  const rDadi = sheets.Risultati.grid.filter(function (g) { return g[H.indexOf("GiocoID")] === "2026-12-09-bonus"; });
+  expect("riga Risultati dadi: ParoleIndovinate = punti (risposteEsatte), tempo e errori", rDadi.length === 3 && rDadi[0][H.indexOf("ParoleIndovinate")] === 12 && rDadi[1][H.indexOf("ParoleIndovinate")] === 14 && rDadi[0][H.indexOf("TempoMs")] === 100000 && rDadi[0][H.indexOf("Errori")] === 1, JSON.stringify(rDadi[0]));
+  const dadiRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
+  expect("ClassificaGiochi dadi: più punti, poi tempo netto", dadiRank === "Ely,Fufi,Dida", dadiRank);
 }
 
 function testFilesAndSw() {
@@ -771,7 +878,7 @@ function testFilesAndSw() {
     "manifest.webmanifest", "sw.js", "README.md",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/rubik.js", "games/musica.js",
+    "games/puzzle.js", "games/dadi.js", "games/musica.js",
     "google-apps-script/Code.gs",
     "assets/mascotte_scervellamento.webp", "assets/mascotte_scervellamento.png",
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
@@ -789,7 +896,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v12", /CACHE_NAME = "scervellamento-v12"/.test(sw));
+  expect("cache del service worker = scervellamento-v13", /CACHE_NAME = "scervellamento-v13"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -829,7 +936,7 @@ function testFilesAndSw() {
   const jsFiles = ["core.js", "config.js", "app.js", "sw.js",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/rubik.js", "games/musica.js"];
+    "games/puzzle.js", "games/dadi.js", "games/musica.js"];
   jsFiles.forEach(function (f) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
     try {
@@ -878,7 +985,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v12) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v13) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -890,6 +997,8 @@ async function testSwUpgrade(browser, url) {
     "config.js": gitShow("config.js"),
     "styles.css": gitShow("styles.css"),
     "games/impiccato.js": gitShow("games/impiccato.js"),
+    /* il vecchio index/SW elencano ancora il placeholder rubik (oggi sostituito da dadi.js) */
+    "games/rubik.js": gitShow("games/rubik.js"),
     "index.html": gitShow("index.html")
   };
   expect("snapshot v3 (caf3f6c) ha cache scervellamento-v3", /scervellamento-v3/.test(oldFiles["sw.js"]));
@@ -941,9 +1050,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v12 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v13 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v12 network-first. */
+     arriva già sul SW v13 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -961,14 +1070,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v12") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v13") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v12 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v13 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -983,7 +1092,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v12 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v12") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v13 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v13") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -1877,7 +1986,7 @@ async function testChrome() {
         const engines = [
           { id: "2026-12-03-bonus", engine: "impiccato", type: "BONUS", day: /gio 3 dic/, hours: /20:00/ },
           { id: "2026-12-05-normale", engine: "puzzle", type: "NORMALE", day: /sab 5 dic/, hours: /16:00/ },
-          { id: "2026-12-09-bonus", engine: "rubik", type: "BONUS", day: /mer 9 dic/, hours: /20:00/ },
+          { id: "2026-12-09-bonus", engine: "dadi", type: "BONUS", day: /mer 9 dic/, hours: /20:00/ },
           { id: "2026-12-11-normale", engine: "crittogramma", type: "NORMALE", day: /ven 11 dic/, hours: /16:00/ },
           { id: "2026-12-16-bonus", engine: "musica", type: "BONUS", day: /mer 16 dic/, hours: /20:00/ },
           { id: "2026-12-18-normale", engine: "cruciverba", type: "NORMALE", day: /ven 18 dic/, hours: /16:00/ },
@@ -2080,6 +2189,163 @@ async function testChrome() {
       );
       await runAccessRules("Accesso desktop 1280×800", 1280, 800, {});
     }
+
+    /* ——— Dadi K-pop ——— */
+    async function runDadi(name, width, height, opts) {
+      opts = opts || {};
+      const errors = [];
+      const dGame = platCtx.PiattaformaConfig.games.find(function (g) { return g.id === "2026-12-09-bonus"; });
+      const dd = platCtx.GameEngines.dadi;
+      const expected = dd.createState(dGame.data, { playerName: "Francesca", gameId: dGame.id });
+      const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: opts.dsf || 1 };
+      if (opts.touch) { ctxOpts.hasTouch = true; ctxOpts.isMobile = true; }
+      const ctxD = await browser.newContext(ctxOpts);
+      const page = await ctxD.newPage();
+      const posts = [];
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error") errors.push("console.error: " + msg.text()); });
+      await page.route("**/script.google.com/**", function (route) { posts.push(route.request().method()); route.abort(); });
+      await page.addInitScript(function () { localStorage.setItem("scervellamento_player_name", "Francesca"); });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("h1");
+      if (opts.fastSec) {
+        await page.evaluate(function (sec) {
+          window.PiattaformaConfig.games.find(function (g) { return g.id === "2026-12-09-bonus"; }).data.watchSec = sec;
+        }, opts.fastSec);
+      }
+      await page.evaluate(function () {
+        const btn = document.querySelector('article.game-card[data-id="2026-12-09-bonus"] [data-open]');
+        btn.click();
+      });
+      await page.waitForSelector("#btn-inizia", { timeout: 8000 });
+      const rules = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": regole in schermata iniziale (punti, NON C'È, tempo)", /Dadi K-pop/.test(rules) && /\+1 per ogni gruppo giusto/.test(rules) && /NON C'È/.test(rules) && /tempo netto/.test(rules) && /15 punti/.test(rules));
+      expect(name + ": nessun audio/video nella pagina", await page.evaluate(function () { return document.querySelectorAll("audio, video, iframe").length === 0; }));
+      if (opts.shots && opts.shots.regole) await page.screenshot({ path: opts.shots.regole, fullPage: true });
+      await clickPregameStart(page);
+      await page.waitForSelector("#dice-go", { timeout: 5000 });
+      expect(name + ": prima del via nessun dado visibile", await page.locator(".dice-cube").count() === 0 && await page.locator(".dice-chip").count() === 0);
+      const answers = [];
+      let listRef = null;
+      for (let r = 0; r < 5; r++) {
+        if (r > 0) await page.waitForSelector("#dice-go", { timeout: 5000 });
+        const die = expected.dice[r];
+        await page.click("#dice-go");
+        await page.waitForSelector(".dice-cube", { timeout: 3000 });
+        const faces = await page.evaluate(function () {
+          return Array.from(document.querySelectorAll(".dice-face")).map(function (f) {
+            return { type: f.getAttribute("data-type"), text: (f.querySelector(".dice-name") || {}).textContent || "", bg: getComputedStyle(f).backgroundColor, fg: f.querySelector(".dice-name") ? getComputedStyle(f.querySelector(".dice-name")).color : "", fill: f.querySelector("svg") ? f.querySelector("svg").getAttribute("fill") : "" };
+          });
+        });
+        const names = faces.filter(function (f) { return f.type === "group"; }).map(function (f) { return f.text; }).sort();
+        expect(name + ": manche " + (r + 1) + " — dado con 6 facce e i gruppi attesi (" + die.groups.length + ")", faces.length === 6 && names.join("|") === die.groups.slice().sort().join("|"), names.join(",") + " vs " + die.groups.join(","));
+        if (r === 0) {
+          const stageBg = await page.evaluate(function () { return getComputedStyle(document.getElementById("dice-stage")).backgroundColor; });
+          expect(name + ": sfondo nero, nomi in nero, forme pastello", stageBg === "rgb(0, 0, 0)" && faces.filter(function (f) { return f.type === "group"; }).every(function (f) { return f.fg === "rgb(0, 0, 0)"; }) && faces.filter(function (f) { return f.type === "shape"; }).every(function (f) { return dd.PASTELS.indexOf(f.fill) !== -1; }), stageBg);
+          if (!opts.fastSec) {
+            const t1 = await page.evaluate(function () { return document.getElementById("dice-cube").style.transform; });
+            await sleep(1400);
+            const t2 = await page.evaluate(function () { return document.getElementById("dice-cube").style.transform; });
+            expect(name + ": il dado ruota di continuo", t1 && t2 && t1 !== t2, t1 + " → " + t2);
+          }
+          if (opts.shots && opts.shots.gira) await page.screenshot({ path: opts.shots.gira });
+          const fits = opts.fastSec ? true : await page.evaluate(function () {
+            const s = document.getElementById("dice-stage").getBoundingClientRect();
+            const c = document.querySelector(".dice-clock").getBoundingClientRect();
+            return s.left >= 0 && s.right <= innerWidth && s.top >= 0 && c.bottom <= innerHeight;
+          });
+          expect(name + ": dado e conto alla rovescia tutti nello schermo, senza scorrere", fits === true);
+          if (!opts.fastSec) expect(name + ": durante il dado non c'è l'elenco", await page.locator(".dice-chip").count() === 0);
+        }
+        const tStart = Date.now();
+        await page.waitForSelector(".dice-chips", { timeout: (opts.fastSec || 10) * 1000 + 5000 });
+        const watched = Date.now() - tStart;
+        if (r === 0 && !opts.fastSec) expect(name + ": il dado resta ~10 secondi poi sparisce", watched >= 6000 && watched <= 10200 && await page.locator(".dice-cube").count() === 0, watched + " ms (dopo ~1,5 s già trascorsi)");
+        else expect(name + ": manche " + (r + 1) + " — dopo il tempo il dado sparisce e compare l'elenco", await page.locator(".dice-cube").count() === 0);
+        const list = await page.evaluate(function () { return Array.from(document.querySelectorAll(".dice-chip")).map(function (c) { return c.textContent.trim(); }); });
+        if (!listRef) listRef = list;
+        expect(name + ": manche " + (r + 1) + " — elenco fisso: 30 gruppi + NON C'È, identico alle altre manche", list.length === 31 && list[0] === "NON C'È" && list.join("|") === listRef.join("|") && dGame.data.groups.every(function (g) { return list.indexOf(g) !== -1; }));
+        const confirmOff = await page.evaluate(function () { return document.getElementById("dice-confirm").disabled; });
+        expect(name + ": manche " + (r + 1) + " — conferma disattivata senza scelte", confirmOff === true);
+        if (r === 0) {
+          await page.click('.dice-chip[data-id="BTS"]');
+          await page.click('.dice-chip[data-id="__NONE__"]');
+          const a1 = await page.evaluate(function () { return Array.from(document.querySelectorAll(".dice-chip.is-on")).map(function (c) { return c.getAttribute("data-id"); }).join(); });
+          await page.click('.dice-chip[data-id="EXO"]');
+          const a2 = await page.evaluate(function () { return Array.from(document.querySelectorAll(".dice-chip.is-on")).map(function (c) { return c.getAttribute("data-id"); }).join(); });
+          await page.click('.dice-chip[data-id="EXO"]');
+          await page.click('.dice-chip[data-id="__NONE__"]');
+          await page.click('.dice-chip[data-id="__NONE__"]');
+          const a3 = await page.evaluate(function () { return Array.from(document.querySelectorAll(".dice-chip.is-on")).length; });
+          expect(name + ": «NON C'È» esclusivo (sceglierlo toglie i gruppi, scegliere un gruppo toglie «NON C'È»)", a1 === "__NONE__" && a2 === "EXO" && a3 === 0, [a1, a2, a3].join(" / "));
+        }
+        /* risposta: tutte giuste (mobile) oppure scelte mirate (desktop veloce) */
+        let pick;
+        if (opts.allCorrect) pick = die.groups.length ? die.groups : ["__NONE__"];
+        else pick = r === 0 ? (die.groups.length ? die.groups : ["__NONE__"]) : ["BTS", "TWICE"];
+        for (const id of pick) await page.click('.dice-chip[data-id="' + id + '"]');
+        answers.push(dd.scoreRound(die, pick));
+        if (r === 0 && opts.shots && opts.shots.elenco) await page.screenshot({ path: opts.shots.elenco, fullPage: true });
+        expect(name + ": manche " + (r + 1) + " — conferma attiva e raggiungibile", await page.evaluate(function () { const b = document.getElementById("dice-confirm"); const rc = b.getBoundingClientRect(); return !b.disabled && rc.bottom <= innerHeight + 1 && rc.top >= 0; }));
+        await page.click("#dice-confirm");
+        await sleep(120);
+      }
+      await page.waitForSelector(".result-grid", { timeout: 8000 });
+      const total = answers.reduce(function (sum, a) { return sum + a.points; }, 0);
+      const txt = await page.evaluate(function () { return document.querySelector(".result-grid").innerText.replace(/\s+/g, " "); });
+      expect(name + ": risultato — Punti " + total + " / 15 e tempo netto", new RegExp("Punti " + total + " / 15").test(txt) && /Tempo netto/.test(txt), txt);
+      expect(name + ": modalità libera/anteprima → nessun invio al foglio e nessun pending", posts.length === 0 && await page.evaluate(function () { return !localStorage.getItem("scervellamento_pending_queue") || localStorage.getItem("scervellamento_pending_queue") === "[]"; }), posts.join());
+      if (opts.allCorrect) expect(name + ": partita perfetta = 15 / 15", total === 15);
+      if (opts.shots && opts.shots.risultato) await page.screenshot({ path: opts.shots.risultato, fullPage: true });
+      expect(name + ": dadi zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxD.close();
+    }
+
+    async function runDadiResume() {
+      const errors = [];
+      const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctxD.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+      const res = await page.evaluate(async function () {
+        const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-09-bonus"; });
+        const eng = window.GameEngines.dadi;
+        const base = eng.createState(g.data, { playerName: "Resume", gameId: g.id });
+        const run = async function (elapsed, saved) {
+          const box = document.createElement("div"); document.body.appendChild(box);
+          let elapsedNow = elapsed;
+          const h = eng.mount(box, { game: g, playerName: "Resume", savedState: { engineState: saved }, getElapsedMs: function () { return elapsedNow; }, onProgress: function () {}, onComplete: function () {} });
+          await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
+          const out = { phase: h.getState().phase, clock: (box.querySelector("#dice-clock") || {}).textContent || "", cube: !!box.querySelector(".dice-cube") };
+          h.destroy(); box.remove();
+          return out;
+        };
+        const watching = Object.assign({}, base, { phase: "watch", watchStartMs: 2000, round: 2 });
+        return {
+          mid: await run(7000, watching),
+          over: await run(12500, watching),
+          fresh: await run(0, Object.assign({}, base, { phase: "watch", watchStartMs: null }))
+        };
+      });
+      expect("dadi: ricarica durante il dado — riparte dal punto giusto (5 s → restano ~5 s)", res.mid.phase === "watch" && res.mid.cube && /^[45] s$/.test(res.mid.clock), JSON.stringify(res.mid));
+      expect("dadi: ricarica a dado scaduto → si passa direttamente all'elenco", res.over.phase === "answer" && !res.over.cube, JSON.stringify(res.over));
+      expect("dadi: manche ripristinata dallo stato salvato", res.fresh.phase === "watch" && res.fresh.cube, JSON.stringify(res.fresh));
+      expect("dadi: ripresa zero errori", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxD.close();
+    }
+
+    await runDadi("Dadi mobile 390×844 (10 s reali)", 390, 844, { touch: true, dsf: 2, allCorrect: true, shots: {
+      regole: path.join(ANTEPRIME, "dadi_regole_mobile.png"),
+      gira: path.join(ANTEPRIME, "dadi_gira_mobile.png"),
+      elenco: path.join(ANTEPRIME, "dadi_elenco_mobile.png"),
+      risultato: path.join(ANTEPRIME, "dadi_risultato_mobile.png")
+    } });
+    await runDadi("Dadi desktop 1280×800 (veloce)", 1280, 800, { fastSec: 2, shots: {
+      elenco: path.join(ANTEPRIME, "dadi_elenco_desktop.png")
+    } });
+    await runDadi("Dadi Android 360×740 (veloce)", 360, 740, { fastSec: 2, touch: true });
+    await runDadiResume();
+
     if (!process.env.PZ_ONLY) await testSwUpgrade(browser, url);
   } finally {
     if (browser) await browser.close();

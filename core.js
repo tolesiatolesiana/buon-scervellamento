@@ -20,6 +20,8 @@
       "Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50).",
     parole_e_tempo:
       "Classifica: prima le parole indovinate (con almeno 3 su 5 superi il turno), a parità vince il tempo netto più breve.",
+    dadi:
+      "Classifica: prima i punti (massimo 15), a parità vince il tempo netto più breve. In ogni manche: +1 per ogni gruppo giusto, −1 per ogni gruppo sbagliato (mai sotto zero); «NON C'È» giusto vale 1.",
     puzzle:
       "Classifica: prima chi ha la stella ⭐ (titolo indovinato), poi il tempo effettivo più basso = tempo netto + 60 secondi per ogni aiuto usato. " +
       "Si entra in classifica solo completando il puzzle (i non completati restano in fondo). A parità di stella e tempo, meno aiuti; poi chi ha inviato prima."
@@ -208,6 +210,9 @@
       punteggio = esatte * 1000 + Math.max(0, 5000 - secondi) - errori * 50;
     } else if (mode === "parole_e_tempo") {
       /* Ordinabile con un solo numero: prima le parole, poi il tempo (meno secondi = più punti). */
+      punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
+    } else if (mode === "dadi") {
+      /* Prima i punti, poi il tempo (meno secondi = più punti): un solo numero ordinabile. */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
     } else if (mode === "puzzle") {
       /* Stella vale di più del tempo; il tempo è quello effettivo (netto + penalità aiuti). */

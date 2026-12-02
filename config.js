@@ -11,7 +11,7 @@
  * va in ogni data: si cambia solo engine, title, subtitle e data):
  *   3 dic   BONUS    20:00–21:15              → impiccato  (CONFERMATO da Francesca)
  *   5–6 dic NORMALE  16:00 → 23:00            → puzzle  (CONFERMATO da Francesca)
- *   9 dic   BONUS    20:00–21:15              → rubik
+ *   9 dic   BONUS    20:00–21:15              → dadi  (Dadi K-pop · Chi c'è sul dado?)
  *  11–13 dic NORMALE  16:00 → 23:00            → crittogramma
  *  16 dic   BONUS    20:00–21:15              → musica
  *  18–20 dic NORMALE  16:00 → 23:00            → cruciverba
@@ -201,6 +201,21 @@ var PUZZLE_REGOLE = {
   guessMax: 3              // tentativi per indovinare il titolo (il tempo di questa fase non conta)
 };
 
+/** Gruppi K-pop del gioco dei Dadi (ortografia ufficiale). */
+var DADI_GRUPPI = [
+  "BTOB", "SEVENTEEN", "EXO", "BTS", "FTISLAND", "MONSTA X", "BLACKPINK", "PENTAGON", "THE ROSE", "VIXX",
+  "ATEEZ", "A.C.E", "ONEWE", "SHINEE", "GOLDEN CHILD", "VICTON", "N.FLYING", "ENHYPEN", "SF9", "TREASURE",
+  "ZEROBASEONE", "ASTRO", "MAMAMOO", "TWICE", "STRAY KIDS", "NCT 127", "DAY6", "RED VELVET", "ITZY", "IKON"
+];
+
+/** Parametri dei Dadi K-pop. */
+var DADI_REGOLE = {
+  rounds: 5,         // 5 manche, un dado ciascuna
+  watchSec: 10,      // il dado gira 10 secondi di tempo netto
+  laps: 2,           // due giri: ogni faccia compare due volte, in ordine diverso
+  totalPoints: 15    // somma dei punti massimi (uguale per tutte, anche con dadi diversi)
+};
+
 window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
@@ -228,9 +243,11 @@ window.PiattaformaConfig = {
       "Trova tutte le coppie di icone sul tabellone. Il cronometro corre solo mentre giochi: in pausa il tabellone si nasconde.",
       "In classifica conta il tempo netto: più sei veloce, meglio è."
     ],
-    rubik: [
-      "Un cubo veloce su colori, film e pop d'Asia. I contenuti di questa puntata arriveranno a breve: intanto puoi già leggere le regole e provare la schermata.",
-      "È un gioco BONUS: pensato per chiudersi in un'ora e un quarto. In classifica conterà il tempo netto."
+    dadi: [
+      "Cinque manche, un dado per manche: gira per 10 secondi e mostra, faccia dopo faccia, i NOMI di gruppi K-pop (in stampatello) o forme geometriche. Poi sparisce.",
+      "Dall'elenco fisso dei 30 gruppi scegli quelli che c'erano sul dado (puoi sceglierne più d'uno), oppure «NON C'È» se c'erano solo forme. Conferma e passi al dado dopo.",
+      "Punti per manche: +1 per ogni gruppo giusto, −1 per ogni gruppo sbagliato (mai sotto zero). «NON C'È» giusto vale 1; sbagliato vale 0. In tutto 15 punti per tutte, con dadi diversi per ognuna.",
+      "In classifica vince chi fa più punti; a parità, il tempo netto più breve (i 10 secondi di ogni dado contano per tutte). È un gioco BONUS: finisci tutto in pochi minuti."
     ],
     crittogramma: [
       "Decifra un messaggio nascosto tra drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
@@ -280,13 +297,15 @@ window.PiattaformaConfig = {
       id: "2026-12-09-bonus",
       type: "bonus",
       pace: "veloce",
-      engine: "rubik",
-      title: "Rubik · Cubo lampo",
-      subtitle: "In arrivo: un cubo veloce su colori, film e pop d'Asia",
+      engine: "dadi",
+      title: "Dadi K-pop · Chi c'è sul dado?",
+      subtitle: "5 dadi che girano per 10 secondi: dì quali gruppi K-pop c'erano sulle facce",
       opensAt: "2026-12-09T20:00:00+01:00",
       closesAt: "2026-12-09T21:15:00+01:00",
-      scoringMode: "tempo",
-      data: {}
+      scoringMode: "dadi",
+      data: Object.assign({}, DADI_REGOLE, {
+        groups: DADI_GRUPPI.slice()
+      })
     },
     {
       id: "2026-12-11-normale",

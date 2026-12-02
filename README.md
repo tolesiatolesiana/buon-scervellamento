@@ -7,11 +7,12 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
 ## Cosa c'è già pronto
 
 - Home con il calendario reale di dicembre: ogni puntata ha apertura e chiusura esatte, etichetta **Bonus** (veloce, 2 ore) o **Normale** (impegnativo, più giorni), countdown all'apertura o alla chiusura, e «Puntata conclusa» dopo la scadenza.
-- Tre giochi giocabili:
+- Quattro giochi giocabili:
   - **Memory · Icone d'Asia** (normale) — 6 coppie, mosse, tempo netto.
   - **Impiccato · Il giullare e la forca** (bonus, 3 dic) — 5 nomi, tastiera italiana, aiuto a ricarica.
   - **Puzzle · Il fotogramma frantumato** (normale, 5–6 dic) — 30 pezzi magnetici con incastri jigsaw, 3 immagini a rotazione.
-- Quattro motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **rubik**, **musica**.
+  - **Dadi K-pop · Chi c'è sul dado?** (bonus, 9 dic) — 5 manche: un dado 3D gira per 10 secondi (nomi di gruppi K-pop in stampatello o forme geometriche), poi si scelgono i gruppi visti da un elenco fisso di 30 + «NON C'È». Punti: +1 per gruppo giusto, −1 per sbagliato (min 0 per manche), «NON C'È» giusto = 1; 15 punti in tutto per tutte; a parità vince il tempo netto. Gruppi, durata e manche si cambiano in `config.js` (`DADI_GRUPPI`, `DADI_REGOLE`). Nessuna musica di sottofondo.
+- Tre motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **musica**.
 - Nome/nickname salvato sul telefono, modificabile prima di iniziare.
 - **⏸ Metti in pausa / ▶ Riprendi**: il tabellone si offusca (niente sbirciatine) e il tempo netto si ferma. Se chiudi la scheda o ti arriva una chiamata, il cronometro si pausa da solo e al rientro ti chiede se vuoi riprendere.
 - Punteggio con formula trasparente:
@@ -69,8 +70,8 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - Alle 20:00 / 16:00 in punto la puntata si apre; alle 21:15 / 23:00 in punto è già chiusa
 - `type`: `"bonus"` (veloce, un'ora e un quarto) oppure `"normale"` (impegnativo, più giorni; risultati annunciati dopo la chiusura)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
-- `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `rubik` | `musica`
-- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato) oppure `"puzzle"`
+- `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica`
+- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"` oppure `"dadi"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
 La mappatura dei motori alle date è **provvisoria** finché Francesca non assegna il gioco definitivo a ogni puntata: basta cambiare `engine`, `title`, `subtitle` e `data`.

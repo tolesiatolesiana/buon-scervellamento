@@ -186,6 +186,8 @@
           : official.paroleIndovinate != null
           ? official.paroleIndovinate + "/" + official.totaleDomande + " parole · " +
             (official.superato ? "turno superato" : "turno non superato") + " · " + Core.formatTempo(official.tempoMs)
+          : official.scoringMode === "dadi"
+          ? official.risposteEsatte + "/" + official.totaleDomande + " punti in " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
       } else if (inProgress) {
         var waitingTitle = session.engineState && session.engineState.complete && !session.engineState.titleResolved;
@@ -746,11 +748,15 @@
             : '<div class="result-grid">' +
                 (result.paroleIndovinate != null
                   ? '<div><span class="k">Parole indovinate</span><span class="v">' + result.paroleIndovinate + " / " + result.totaleDomande + "</span></div>"
+                  : result.scoringMode === "dadi"
+                  ? '<div><span class="k">Punti</span><span class="v">' + result.risposteEsatte + " / " + result.totaleDomande + "</span></div>"
                   : '<div><span class="k">Punteggio</span><span class="v">' + result.punteggio + "</span></div>") +
                 '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
                 (result.paroleIndovinate != null
                   ? '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
                     '<div><span class="k">Il tuo set</span><span class="v">Set ' + result.setAssegnato + "</span></div>"
+                  : result.scoringMode === "dadi"
+                  ? '<div><span class="k">Errori</span><span class="v">' + (result.errori || 0) + "</span></div>"
                   : '<div><span class="k">Risposte esatte</span><span class="v">' + result.risposteEsatte + " / " + result.totaleDomande + "</span></div>") +
                 '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
               "</div>") +
