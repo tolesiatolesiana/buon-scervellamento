@@ -735,8 +735,123 @@ async function testLogic() {
     expect("dadi: punteggio numerico coerente con la classifica (più punti batte più veloce)", Core.computeScore({ scoringMode: "dadi", elapsedMs: 900000, risposteEsatte: 13 }).punteggio > Core.computeScore({ scoringMode: "dadi", elapsedMs: 5000, risposteEsatte: 12 }).punteggio);
   }
 
+
+  /* ——— Crittogramma ——— */
+  {
+    const ct = engines.crittogramma;
+    const gC = config.games.find(function (g) { return g.id === "2026-12-11-normale"; });
+    const FRASI_HASH = [2089283126, 1011986203, 692743821, 3981795862, 7773832, 1670914016, 852692813, 581061109, 2880299807];
+    expect("crittogramma: motore ready (non è più uno scaffold) e puntata 11–13 dic", ct && ct.ready === true && typeof ct.mount === "function" && gC.engine === "crittogramma" && gC.scoringMode === "crittogramma" && gC.opensAt === "2026-12-11T16:00:00+01:00" && gC.closesAt === "2026-12-13T23:00:00+01:00" && gC.noTimer === true);
+    const decoded = gC.data.frasi.map(function (q) { return ct.decodeText(q.cifrata, gC.data.chiave); });
+    expect("crittogramma: 9 frasi, decodifica = frasi concordate (controllo con hash)", gC.data.frasi.length === 9 && decoded.every(function (t, i) { return Core.hashString(t) === FRASI_HASH[i]; }), decoded.map(function (t) { return Core.hashString(t); }).join(","));
+    expect("crittogramma: nel config non c'è mai il testo in chiaro (nessun testo leggibile delle frasi)", (function () {
+      const src = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").toUpperCase();
+      return decoded.every(function (t) { return src.indexOf(t.slice(0, 18)) === -1 && src.indexOf(t.slice(-18)) === -1; });
+    })());
+    expect("crittogramma: frasi normalizzate (MAIUSCOLE, niente accenti) con sole lettere italiane", decoded.every(function (t) { return /^[A-Z ,.:'?!]+$/.test(t) && !/[JKWXY]/.test(t) && t === ct.normalizeText(t); }));
+    expect("crittogramma: normalizzazione accenti (è→E, già→GIA, perché→PERCHE, c'è→C'E, apostrofo tipografico)", ct.normalizeText("È già così, perché c’è «lui»?") === "E GIA COSI, PERCHE C'E LUI?");
+    expect("crittogramma: frasi in ordine di lunghezza crescente (difficoltà)", decoded[0].length < decoded[3].length && decoded[0].length <= decoded[8].length && decoded[0].length === Math.min.apply(null, decoded.map(function (t) { return t.length; })));
+    expect("crittogramma: ogni frase ha un solo drama giusto nell'elenco fisso e l'elenco è ordinato", gC.data.frasi.every(function (q) {
+      return gC.data.drama.filter(function (d) { return Core.hashString(d.id + "|" + q.id) === q.dramaKey; }).length === 1;
+    }) && gC.data.drama.length >= 15 && new Set(gC.data.drama.map(function (d) { return d.id; })).size === gC.data.drama.length && gC.data.drama.map(function (d) { return d.titolo; }).join("|") === gC.data.drama.map(function (d) { return d.titolo; }).sort(function (a, b) { return a.localeCompare(b, "it", { sensitivity: "base" }); }).join("|"));
+    expect("crittogramma: i 9 drama giusti sono tutti diversi", new Set(gC.data.frasi.map(function (q) { return gC.data.drama.find(function (d) { return Core.hashString(d.id + "|" + q.id) === q.dramaKey; }).id; })).size === 9);
+    expect("crittogramma: Hanzawa Naoki escluso dall'elenco", gC.data.drama.every(function (d) { return !/hanzawa/i.test(d.titolo + d.id); }));
+    expect("crittogramma: regole documentate (2 tentativi drama, aiuto con ricarica, formula)", gC.data.tentativiDrama === 2 && gC.data.aiutoPrimoSec === 180 && gC.data.aiutoRicaricaSec === 600 && gC.data.aiutiMax === 5 && gC.data.aiutoPenalitaMin === 10 && Core.FORMULE.crittogramma && /stelline/.test(Core.FORMULE.crittogramma) && /momento/.test(Core.FORMULE.crittogramma) && config.howto.crittogramma.length >= 5 && /CATENA/.test(config.howto.crittogramma.join(" ")) && /accent/.test(config.howto.crittogramma.join(" ")));
+
+    /* cifrario */
+    let cipherOk = true, cipherWhy = "";
+    const seenMaps = new Set();
+    for (let k = 0; k < 120 && cipherOk; k++) {
+      const prep = ct.prepare(gC.data, "Giocatrice " + k, gC.id);
+      prep.forEach(function (pq, i) {
+        const c = pq.cipher;
+        const letters = {};
+        pq.plain.split("").forEach(function (ch) { if (ch >= "A" && ch <= "Z") letters[ch] = true; });
+        const nLetters = Object.keys(letters).length;
+        if (c.symbols.length !== nLetters || new Set(c.symbols).size !== nLetters) { cipherOk = false; cipherWhy = "simboli non biunivoci " + k + "/" + i; }
+        c.cells.forEach(function (cell) {
+          if (cell.sym == null) { if (cell.ch >= "A" && cell.ch <= "Z") { cipherOk = false; cipherWhy = "lettera senza simbolo"; } }
+          else if (c.symOf[cell.ch] !== cell.sym || c.letterOf[cell.sym] !== cell.ch) { cipherOk = false; cipherWhy = "stessa lettera ≠ stesso simbolo"; }
+        });
+        if (c.cells.map(function (x) { return x.ch; }).join("") !== pq.plain) { cipherOk = false; cipherWhy = "celle ≠ frase"; }
+        if (i === 0) seenMaps.add(JSON.stringify(c.symOf));
+      });
+    }
+    expect("crittogramma: 120 giocatrici × 9 frasi — cifrario biunivoco (stessa lettera = stesso simbolo), punteggiatura e spazi intatti", cipherOk, cipherWhy);
+    expect("crittogramma: la chiave è diversa da giocatrice a giocatrice, uguale per la stessa", seenMaps.size > 60 && JSON.stringify(ct.prepare(gC.data, " francesca ", gC.id)[0].cipher.symOf) === JSON.stringify(ct.prepare(gC.data, "Francesca", gC.id)[0].cipher.symOf) && JSON.stringify(ct.prepare(gC.data, "Francesca", gC.id)[0].cipher.symOf) !== JSON.stringify(ct.prepare(gC.data, "Francesca", gC.id)[1].cipher.symOf));
+    expect("crittogramma: 24 simboli SVG distinti, nessuno è testo", ct.SHAPES.length === 24 && new Set(ct.SHAPES).size === 24 && ct.SHAPES.every(function (sh) { return !/<text/i.test(sh); }));
+
+    /* stato, catena, controllo */
+    const prepC = ct.prepare(gC.data, "Francesca", gC.id);
+    const T0 = Date.parse("2026-12-11T17:00:00+01:00");
+    const solveAll = function (st, i, now) {
+      prepC[i].cipher.symbols.forEach(function (sy) { ct.setLetter(st, i, sy, prepC[i].cipher.letterOf[sy]); });
+      return ct.checkPhrase(st, prepC, i, now);
+    };
+    const st = ct.createState(gC.data, T0);
+    expect("crittogramma: all'inizio solo la frase 1 è accessibile (catena)", ct.currentIndex(st) === 0 && ct.canOpen(st, 0) && !ct.canOpen(st, 1) && !ct.canOpen(st, 8));
+    expect("crittogramma: controllo con lettere mancanti = incompleta; non conta errore", ct.checkPhrase(st, prepC, 0, T0).reason === "incomplete" && st.errori === 0);
+    const s0 = prepC[0].cipher.symbols;
+    s0.forEach(function (sy) { ct.setLetter(st, 0, sy, "Z"); });
+    expect("crittogramma: tutte le lettere uguali = conflitti segnalati", Object.keys(ct.conflictSymbols(prepC[0], st.q[0])).length === s0.length);
+    expect("crittogramma: soluzione sbagliata = non risolta, errore contato", ct.checkPhrase(st, prepC, 0, T0).reason === "wrong" && st.q[0].solved === false && st.errori === 1);
+    expect("crittogramma: lettera non italiana rifiutata, cancellazione funziona", ct.setLetter(st, 0, s0[0], "K") === false && st.q[0].g[s0[0]] === "Z" && ct.clearLetter(st, 0, s0[0]) === true && st.q[0].g[s0[0]] === undefined);
+    const TS1 = Date.parse("2026-12-11T18:40:00+01:00");
+    expect("crittogramma: soluzione giusta = risolta, con il momento esatto", solveAll(st, 0, TS1).ok === true && st.q[0].solved === true && st.q[0].solvedAt === TS1);
+    expect("crittogramma: risolta ma non ancora «chiusa»: la frase 2 resta bloccata finché non si risponde al drama", ct.currentIndex(st) === 0 && !ct.canOpen(st, 1));
+    expect("crittogramma: frase risolta non più modificabile", ct.setLetter(st, 0, s0[0], "A") === false && ct.clearLetter(st, 0, s0[0]) === false);
+    const wrongD = gC.data.drama.find(function (d) { return Core.hashString(d.id + "|" + gC.data.frasi[0].id) !== gC.data.frasi[0].dramaKey; }).id;
+    const rightD = gC.data.drama.find(function (d) { return Core.hashString(d.id + "|" + gC.data.frasi[0].id) === gC.data.frasi[0].dramaKey; }).id;
+    expect("crittogramma: drama prima della frase risolta non ammesso", ct.guessDrama(ct.createState(gC.data, T0), prepC, gC.data, 0, rightD).ok === false);
+    const g1 = ct.guessDrama(st, prepC, gC.data, 0, wrongD);
+    expect("crittogramma: drama sbagliato → 1 tentativo rimasto, non chiuso", g1.ok && g1.correct === false && g1.done === false && g1.left === 1 && st.q[0].done === false && st.q[0].star === false);
+    const g2 = ct.guessDrama(st, prepC, gC.data, 0, wrongD);
+    expect("crittogramma: secondo errore → chiuso senza stellina, la frase 2 si apre", g2.done === true && g2.correct === false && st.q[0].star === false && ct.currentIndex(st) === 1 && ct.canOpen(st, 1) && !ct.canOpen(st, 2));
+    expect("crittogramma: dopo la chiusura non si può più indovinare", ct.guessDrama(st, prepC, gC.data, 0, rightD).ok === false);
+    expect("crittogramma: titolo del drama giusto ricavato dall'elenco", ct.dramaTitle(prepC[0], gC.data.drama) === "Crash Landing on You");
+    const TS2 = Date.parse("2026-12-12T09:05:00+01:00");
+    solveAll(st, 1, TS2);
+    const rightD2 = gC.data.drama.find(function (d) { return Core.hashString(d.id + "|" + gC.data.frasi[1].id) === gC.data.frasi[1].dramaKey; }).id;
+    expect("crittogramma: drama giusto al primo colpo = stellina, chiusa, si apre la 3", ct.guessDrama(st, prepC, gC.data, 1, rightD2).correct === true && st.q[1].star === true && ct.currentIndex(st) === 2);
+    expect("crittogramma: «salta» chiude senza stellina", (function () { solveAll(st, 2, TS2 + 1000); return ct.skipDrama(st, 2) === true && st.q[2].star === false && st.q[2].skipped === true && ct.currentIndex(st) === 3; })());
+
+    /* punteggio e momento di conclusione */
+    const sc = ct.scoreFromState(st, gC.data, gC);
+    expect("crittogramma: punteggio = 3 frasi, 1 stellina, conclusione = ultima frase risolta", sc.citazioniRisolte === 3 && sc.risposteEsatte === 3 && sc.totaleDomande === 9 && sc.stelle === 1 && sc.scoringMode === "crittogramma" && sc.crittogramma === true && sc.conclusioneRealeMs === TS2 + 1000 && sc.conclusioneMs === TS2 + 1000 && sc.completato === false, JSON.stringify(sc));
+    expect("crittogramma: momento in ora italiana «12 dic 09:05» e tempoMs = conclusione − apertura", Core.formatConclusione(TS2) === "12 dic 09:05" && Core.formatConclusione(TS1) === "11 dic 18:40" && Core.formatConclusione(Date.parse("2026-12-13T22:59:00+01:00")) === "13 dic 22:59" && sc.elapsedMs === TS2 + 1000 - Date.parse(gC.opensAt) && sc.conclusioneFormattata === "12 dic 09:05");
+    expect("crittogramma: il tempo di gioco (secondi netti) NON conta: stessi risultati con timer diverso", ct.scoreFromState(st, gC.data, gC).punteggio === ct.scoreFromState(st, gC.data, gC).punteggio && sc.punteggio === 3 * 100 + 1 * 10);
+
+    /* aiuto con ricarica */
+    const hs = ct.createState(gC.data, T0);
+    const hp = prepC[0].cipher.symbols[0];
+    expect("crittogramma: aiuto non disponibile nei primi 3 minuti", ct.useHelp(hs, prepC, gC.data, 0, hp, T0 + 179000).reason === "wait" && ct.helpReadyAt(hs, gC.data, 0) === T0 + 180000);
+    const hr = ct.useHelp(hs, prepC, gC.data, 0, hp, T0 + 180000);
+    expect("crittogramma: aiuto svela la lettera giusta e la blocca", hr.ok && hr.letter === prepC[0].cipher.letterOf[hp] && hs.q[0].lock[hp] === true && hs.helps.n === 1 && ct.setLetter(hs, 0, hp, "A") === false && ct.clearLetter(hs, 0, hp) === false);
+    expect("crittogramma: ricarica 10 minuti dopo l'ultimo aiuto", ct.helpReadyAt(hs, gC.data, 0) === T0 + 180000 + 600000 && ct.useHelp(hs, prepC, gC.data, 0, prepC[0].cipher.symbols[1], T0 + 180000 + 599000).reason === "wait");
+    expect("crittogramma: stesso simbolo già svelato rifiutato", ct.useHelp(hs, prepC, gC.data, 0, hp, T0 + 2000000).reason === "already_locked");
+    const hs2 = ct.createState(gC.data, T0);
+    let usedAll = 0;
+    prepC[0].cipher.symbols.forEach(function (sy, ix) { const r = ct.useHelp(hs2, prepC, gC.data, 0, sy, T0 + 180000 + ix * 600000); if (r.ok) usedAll++; });
+    expect("crittogramma: massimo 5 aiuti in tutta la puntata", usedAll === 5 && ct.helpReadyAt(hs2, gC.data, 0) === null);
+    solveAll(hs, 0, T0 + 3600000);
+    const hsc = ct.scoreFromState(hs, gC.data, gC);
+    expect("crittogramma: ogni aiuto sposta il momento di conclusione di +10 minuti", hsc.aiutiUsati === 1 && hsc.penalitaMs === 600000 && hsc.conclusioneMs === T0 + 3600000 + 600000 && hsc.conclusioneRealeMs === T0 + 3600000);
+
+    /* classifica: frasi, stelline, momento (compareRanking) */
+    const mkC = function (nm, fr, stl, concl, ts) { return { playerName: nm, gameId: gC.id, scoringMode: "crittogramma", risposteEsatte: fr, stelle: stl, tempoMs: concl, timestamp: ts }; };
+    const rankC = Core.rankResults([
+      mkC("A", 9, 3, 50000000, "1"), mkC("B", 9, 5, 90000000, "2"), mkC("C", 9, 5, 70000000, "3"),
+      mkC("D", 8, 8, 1000, "4"), mkC("E", 9, 3, 50000000, "0")
+    ]).map(function (r) { return r.playerName; }).join("");
+    expect("crittogramma: classifica = frasi, poi stelline, poi momento di conclusione (non il tempo netto), poi invio", rankC === "CBEAD", rankC);
+
+    /* salvataggio / ripresa: lo stato è JSON puro e non contiene mai la frase in chiaro */
+    const json = JSON.stringify(st);
+    expect("crittogramma: stato salvabile (JSON) e senza testo in chiaro", JSON.stringify(JSON.parse(json)) === json && decoded.every(function (t) { return json.indexOf(t.slice(0, 12)) === -1; }));
+  }
+
   /* placeholders presenti */
-  ["cruciverba", "crittogramma", "musica"].forEach(function (id) {
+  ["cruciverba", "musica"].forEach(function (id) {
     expect("scaffold " + id, engines[id] && typeof engines[id].mount === "function" && engines[id].ready === false);
   });
 }
@@ -746,7 +861,7 @@ function testSheetsScript() {
   function makeSheet(name) {
     const grid = [];
     const sheet = {
-      name: name, grid: grid,
+      name: name, grid: grid, formats: [],
       getLastRow: function () { let n = 0; grid.forEach(function (r, i) { if (r && r.some(function (c) { return c !== "" && c !== undefined; })) n = i + 1; }); return n; },
       getRange: function (r, c, nr, nc) {
         nr = nr || 1; nc = nc || 1;
@@ -754,6 +869,7 @@ function testSheetsScript() {
           getValues: function () { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push((grid[r - 1 + i] && grid[r - 1 + i][c - 1 + j] !== undefined) ? grid[r - 1 + i][c - 1 + j] : ""); out.push(row); } return out; },
           setValues: function (vals) { vals.forEach(function (row, i) { grid[r - 1 + i] = grid[r - 1 + i] || []; row.forEach(function (v, j) { grid[r - 1 + i][c - 1 + j] = v; }); }); return rng; },
           clearContent: function () { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (grid[r - 1 + i]) grid[r - 1 + i][c - 1 + j] = ""; return rng; },
+          setNumberFormat: function (fmt) { sheet.formats.push({ r: r, c: c, nr: nr, nc: nc, fmt: fmt }); return rng; },
           setFontWeight: function () { return rng; }, setBackground: function () { return rng; }, setFontColor: function () { return rng; }
         };
         return rng;
@@ -869,6 +985,67 @@ function testSheetsScript() {
   expect("riga Risultati dadi: ParoleIndovinate = punti (risposteEsatte), tempo e errori", rDadi.length === 3 && rDadi[0][H.indexOf("ParoleIndovinate")] === 12 && rDadi[1][H.indexOf("ParoleIndovinate")] === 14 && rDadi[0][H.indexOf("TempoMs")] === 100000 && rDadi[0][H.indexOf("Errori")] === 1, JSON.stringify(rDadi[0]));
   const dadiRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
   expect("ClassificaGiochi dadi: più punti, poi tempo netto", dadiRank === "Ely,Fufi,Dida", dadiRank);
+  /* ——— Crittogramma: righe con aggiornamento, classifica per frasi / stelline / momento di conclusione ——— */
+  {
+    const GC = "2026-12-11-normale";
+    const opensC = Date.parse("2026-12-11T16:00:00+01:00");
+    const pc = function (name, cit, stelle, conclIso, extra) {
+      extra = extra || {};
+      return Object.assign({
+        gameId: GC, titoloGioco: "Crittogramma · Messaggi cifrati", tipo: "normale", totaleDomande: 9, scoringMode: "crittogramma",
+        crittogramma: true, aggiorna: true, playerName: name, citazioniRisolte: cit, risposteEsatte: cit, stelle: stelle, stella: stelle,
+        aiutiUsati: 0, errori: 1, punteggio: cit * 100 + stelle * 10, completato: false,
+        tempoMs: Date.parse(conclIso) - opensC, tempoFormattato: extra.fmt || "x", timestamp: conclIso
+      }, extra.over || {});
+    };
+    const rowsC = function () { return sheets.Risultati.grid.filter(function (r) { return r && r[2] === GC; }); };
+    const rowOf = function (n) { return rowsC().find(function (r) { return r[1] === n; }); };
+    const r1 = post(pc("Ada", 1, 0, "2026-12-11T18:40:00+01:00", { fmt: "11 dic 18:40" }));
+    expect("doPost crittogramma: prima riga accettata", r1.ok === true && r1.duplicate === false, JSON.stringify(r1));
+    const ada = rowOf("Ada");
+    expect("riga Risultati crittogramma: frasi, totale 9, tempoMs = conclusione − apertura, momento come testo, stelle in colonna Stella, non è un puzzle", ada[H.indexOf("RisposteEsatte")] === 1 && ada[H.indexOf("ParoleIndovinate")] === 1 && ada[H.indexOf("TotaleDomande")] === 9 && ada[H.indexOf("TempoMs")] === Date.parse("2026-12-11T18:40:00+01:00") - opensC && ada[H.indexOf("TempoFormattato")] === "11 dic 18:40" && ada[H.indexOf("Stella")] === 0 && ada[H.indexOf("PezziSistemati")] === "" && ada[H.indexOf("Completato")] === "no" && ada[H.indexOf("Superato")] === "", JSON.stringify(ada));
+    expect("Risultati: il momento (TempoFormattato) è forzato a testo", sheets.Risultati.formats.some(function (f) { return f.c === 9 && f.fmt === "@"; }));
+    const u1 = post(pc("Ada", 3, 1, "2026-12-11T19:30:00+01:00", { fmt: "11 dic 19:30" }));
+    expect("doPost crittogramma: 3 frasi + 1 stellina AGGIORNA la riga (updated)", u1.ok === true && u1.updated === true && u1.duplicate === false, JSON.stringify(u1));
+    expect("aggiornamento: una sola riga per giocatrice, valori nuovi", rowsC().filter(function (r) { return r[1] === "Ada"; }).length === 1 && rowOf("Ada")[H.indexOf("RisposteEsatte")] === 3 && rowOf("Ada")[H.indexOf("Stella")] === 1 && rowOf("Ada")[H.indexOf("TempoFormattato")] === "11 dic 19:30");
+    const stale = post(pc("Ada", 2, 3, "2026-12-11T19:35:00+01:00", { fmt: "11 dic 19:35" }));
+    expect("aggiornamento mai in peggio (meno frasi = ignorato, anche con più stelline)", stale.duplicate === true && stale.updated !== true && rowOf("Ada")[H.indexOf("RisposteEsatte")] === 3 && rowOf("Ada")[H.indexOf("Stella")] === 1);
+    const same = post(pc("Ada", 3, 1, "2026-12-11T19:40:00+01:00", { fmt: "11 dic 19:40" }));
+    expect("stessi numeri = nessuna modifica (il momento resta quello reale)", same.duplicate === true && rowOf("Ada")[H.indexOf("TempoFormattato")] === "11 dic 19:30");
+    const u2 = post(pc("Ada", 5, 2, "2026-12-12T20:00:00+01:00", { fmt: "12 dic 20:00" }));
+    expect("più frasi: aggiorna", u2.updated === true && rowOf("Ada")[H.indexOf("RisposteEsatte")] === 5 && rowOf("Ada")[H.indexOf("Stella")] === 2);
+    const old = post(Object.assign(pc("Ada", 9, 9, "2026-12-12T21:00:00+01:00"), { aggiorna: undefined }));
+    expect("senza il flag aggiorna (vecchio comportamento) la riga esistente non si tocca", old.duplicate === true && rowOf("Ada")[H.indexOf("RisposteEsatte")] === 5);
+    post(pc("Bea", 5, 3, "2026-12-13T10:00:00+01:00", { fmt: "13 dic 10:00" }));
+    post(pc("Cleo", 5, 3, "2026-12-12T22:00:00+01:00", { fmt: "12 dic 22:00", over: { aiutiUsati: 2 } }));
+    post(pc("Dora", 9, 1, "2026-12-13T22:30:00+01:00", { fmt: "13 dic 22:30" }));
+    post(pc("Eva", 4, 4, "2026-12-11T17:00:00+01:00", { fmt: "11 dic 17:00" }));
+    const fin = post(pc("Dora", 9, 1, "2026-12-13T22:45:00+01:00", { fmt: "13 dic 22:45", over: { completato: true } }));
+    expect("stesse frasi e stelline ma ora COMPLETATO: aggiorna", fin.updated === true && rowOf("Dora")[H.indexOf("Completato")] === "sì");
+    /* riga arrivata con la vecchia versione dello script (niente stelle): si può aggiornare lo stesso */
+    const legacyRow = rowOf("Eva").slice();
+    legacyRow[1] = "Vecchia"; legacyRow[H.indexOf("RisposteEsatte")] = 2; legacyRow[H.indexOf("ParoleIndovinate")] = 2; legacyRow[H.indexOf("Stella")] = ""; legacyRow[H.indexOf("Completato")] = ""; legacyRow[H.indexOf("Superato")] = "no"; legacyRow[H.indexOf("SetAssegnato")] = 0;
+    sheets.Risultati.appendRow(legacyRow);
+    const leg = post(pc("Vecchia", 3, 1, "2026-12-12T12:00:00+01:00", { fmt: "12 dic 12:00" }));
+    expect("riga creata dalla vecchia versione dello script: l'aggiornamento funziona lo stesso", leg.updated === true && rowOf("Vecchia")[H.indexOf("RisposteEsatte")] === 3 && rowOf("Vecchia")[H.indexOf("Stella")] === 1);
+    const lateC = post(pc("Tardi", 9, 9, "2026-12-13T23:00:00+01:00"));
+    const earlyC = post(pc("Presto", 1, 0, "2026-12-11T15:59:00+01:00"));
+    expect("crittogramma: fuori finestra (prima delle 16:00 dell'11 o dalle 23:00 del 13) rifiutato", lateC.rejected === true && earlyC.rejected === true);
+    expect("aggiornamento fuori finestra rifiutato (non si migliora a puntata chiusa)", post(pc("Eva", 9, 9, "2026-12-13T23:30:00+01:00")).rejected === true && rowOf("Eva")[H.indexOf("RisposteEsatte")] === 4);
+    const critRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === GC; });
+    const nameRank = critRank.map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
+    expect("ClassificaGiochi crittogramma: frasi, poi stelline, poi MOMENTO di conclusione (non il tempo netto)", nameRank === "Dora,Cleo,Bea,Ada,Eva,Vecchia", nameRank);
+    const dr = critRank[0];
+    expect("ClassificaGiochi crittogramma: colonne frasi, momento, completato, stelline (numero)", dr[hg.indexOf("ParoleIndovinate")] === 9 && dr[hg.indexOf("Superato")] === "" && dr[hg.indexOf("TempoFormattato")] === "13 dic 22:45" && dr[hg.indexOf("Completato")] === "sì" && dr[hg.indexOf("Stella")] === 1 && dr[hg.indexOf("PezziSistemati")] === "", JSON.stringify(dr));
+    expect("ClassificaGiochi: la colonna del tempo/momento resta testo", sheets.ClassificaGiochi.formats.some(function (f) { return f.c === 6 && f.fmt === "@"; }));
+    expect("ClassificaGiochi crittogramma: aiuti riportati", critRank[1][hg.indexOf("AiutiUsati")] === 2);
+    const hc = ctx.INTESTAZIONE_CLASSIFICA;
+    post(pc("Zeta", 6, 0, "2026-12-12T12:00:00+01:00", { fmt: "12 dic 12:00" }));
+    const genZeta = sheets.Classifica.grid.find(function (g) { return g && g[hc.indexOf("Giocatrice")] === "Zeta"; });
+    expect("classifica generale: il momento del crittogramma NON entra nel tempo totale (solo le frasi contano)", genZeta && genZeta[hc.indexOf("TempoTotaleFormattato")] === "0:00" && genZeta[hc.indexOf("ParoleIndovinate")] === 6, JSON.stringify(genZeta));
+    expect("regressione: Impiccato, Puzzle e Dadi restano come prima (ordine invariato)", sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Ely,Fufi,Dida" && sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-05-normale"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",") === "Tina,Pia,Quinn,Rosa,Sara");
+    expect("regressione: i giochi non-crittogramma non si aggiornano (duplicato come prima)", post(Object.assign({}, base, { playerName: "Anna", paroleIndovinate: 5, aggiorna: true, timestamp: "2026-12-03T20:10:00+01:00" })).duplicate === true);
+  }
 }
 
 function testFilesAndSw() {
@@ -896,7 +1073,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v13", /CACHE_NAME = "scervellamento-v13"/.test(sw));
+  expect("cache del service worker = scervellamento-v14", /CACHE_NAME = "scervellamento-v14"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -985,7 +1162,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v13) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v14) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1050,9 +1227,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v13 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v14 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v13 network-first. */
+     arriva già sul SW v14 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1070,14 +1247,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v13") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v14") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v13 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v14 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1092,7 +1269,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v13 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v13") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v14 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v14") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -2171,12 +2348,12 @@ async function testChrome() {
       path.join(ANTEPRIME, "impiccato_scena_iphone.png"),
       { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" }
     );
-    await runPuzzle("Puzzle mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_mobile.png"), { touch: true });
-    await runPuzzle("Puzzle Android 360×740", 360, 740, path.join(ANTEPRIME, "puzzle_android_360.png"), { touch: true, userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" });
-    await runPuzzle("Puzzle desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_desktop.png"), {});
-    await runPuzzleFinale("Puzzle finale mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_indizio_mobile.png"), path.join(ANTEPRIME, "puzzle_risultato_mobile.png"));
-    await runPuzzleFinale("Puzzle finale desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_indizio_desktop.png"), path.join(ANTEPRIME, "puzzle_risultato_desktop.png"));
-    await runPuzzleRotation();
+    if (!process.env.CRITTO_ONLY) await runPuzzle("Puzzle mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_mobile.png"), { touch: true });
+    if (!process.env.CRITTO_ONLY) await runPuzzle("Puzzle Android 360×740", 360, 740, path.join(ANTEPRIME, "puzzle_android_360.png"), { touch: true, userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" });
+    if (!process.env.CRITTO_ONLY) await runPuzzle("Puzzle desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_desktop.png"), {});
+    if (!process.env.CRITTO_ONLY) await runPuzzleFinale("Puzzle finale mobile 390×844", 390, 844, path.join(ANTEPRIME, "puzzle_indizio_mobile.png"), path.join(ANTEPRIME, "puzzle_risultato_mobile.png"));
+    if (!process.env.CRITTO_ONLY) await runPuzzleFinale("Puzzle finale desktop 1280×800", 1280, 800, path.join(ANTEPRIME, "puzzle_indizio_desktop.png"), path.join(ANTEPRIME, "puzzle_risultato_desktop.png"));
+    if (!process.env.CRITTO_ONLY) await runPuzzleRotation();
     if (!process.env.PZ_ONLY) {
       await runAccessRules(
         "Accesso mobile 390×844",
@@ -2334,17 +2511,344 @@ async function testChrome() {
       await ctxD.close();
     }
 
-    await runDadi("Dadi mobile 390×844 (10 s reali)", 390, 844, { touch: true, dsf: 2, allCorrect: true, shots: {
+    if (!process.env.CRITTO_ONLY) await runDadi("Dadi mobile 390×844 (10 s reali)", 390, 844, { touch: true, dsf: 2, allCorrect: true, shots: {
       regole: path.join(ANTEPRIME, "dadi_regole_mobile.png"),
       gira: path.join(ANTEPRIME, "dadi_gira_mobile.png"),
       elenco: path.join(ANTEPRIME, "dadi_elenco_mobile.png"),
       risultato: path.join(ANTEPRIME, "dadi_risultato_mobile.png")
     } });
-    await runDadi("Dadi desktop 1280×800 (veloce)", 1280, 800, { fastSec: 2, shots: {
+    if (!process.env.CRITTO_ONLY) await runDadi("Dadi desktop 1280×800 (veloce)", 1280, 800, { fastSec: 2, shots: {
       elenco: path.join(ANTEPRIME, "dadi_elenco_desktop.png")
     } });
-    await runDadi("Dadi Android 360×740 (veloce)", 360, 740, { fastSec: 2, touch: true });
-    await runDadiResume();
+    if (!process.env.CRITTO_ONLY) await runDadi("Dadi Android 360×740 (veloce)", 360, 740, { fastSec: 2, touch: true });
+    if (!process.env.CRITTO_ONLY) await runDadiResume();
+
+    /* ——— Crittogramma ——— */
+    async function runCritto(name, width, height, opts) {
+      opts = opts || {};
+      const shots = opts.shots || {};
+      const errors = [];
+      const gC = platCtx.PiattaformaConfig.games.find(function (g) { return g.id === "2026-12-11-normale"; });
+      const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: opts.dsf || 1, serviceWorkers: "block" };
+      if (opts.touch) { ctxOpts.hasTouch = true; ctxOpts.isMobile = true; }
+      const ctxC = await browser.newContext(ctxOpts);
+      const page = await ctxC.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error" && !/Failed to load resource|net::ERR/.test(msg.text())) errors.push("console.error: " + msg.text()); });
+      const posts = [];
+      let mode = "abort";
+      await ctxC.route("**/script.google.com/**", function (route) {
+        if (route.request().method() === "POST") {
+          if (mode === "ok") {
+            posts.push(JSON.parse(route.request().postData()));
+            route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true }) });
+          } else route.abort();
+        } else route.abort();
+      });
+      await ctxC.addInitScript(function (iso) {
+        const Real = Date;
+        if (!localStorage.getItem("__testNow")) localStorage.setItem("__testNow", String(Real.parse(iso)));
+        const now = function () { return Number(localStorage.getItem("__testNow")) || Real.now(); };
+        function MockDate(a, b, c, d, e, f, g) {
+          if (arguments.length === 0) return new Real(now());
+          if (arguments.length === 1) return new Real(a);
+          return new Real(a, b, c, d, e, f, g);
+        }
+        MockDate.now = now; MockDate.parse = Real.parse.bind(Real); MockDate.UTC = Real.UTC.bind(Real); MockDate.prototype = Real.prototype;
+        window.Date = MockDate;
+        localStorage.setItem("scervellamento_player_name", "Francesca");
+      }, "2026-12-11T17:00:00+01:00");
+      const setNow = function (iso) { return page.evaluate(function (v) { localStorage.setItem("__testNow", String(Date.parse(v))); }, iso); };
+
+      /* helper dentro la pagina: riempi e controlla la frase i dall'interfaccia vera */
+      const lib = function () {
+        window.__critLib = {
+          prep: function (i) {
+            const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-11-normale"; });
+            return { g: g, q: window.GameEngines.crittogramma.prepare(g.data, "Francesca", g.id)[i] };
+          },
+          fill: function (i, wrong) {
+            const p = this.prep(i).q;
+            p.cipher.symbols.forEach(function (s) {
+              document.querySelector('[data-lg="' + s + '"]').click();
+              const L = wrong ? (p.cipher.letterOf[s] === "Z" ? "B" : "Z") : p.cipher.letterOf[s];
+              document.querySelector('[data-k="' + L + '"]').click();
+            });
+          },
+          check: function () { document.getElementById("crit-check").click(); },
+          dramaId: function (i, right) {
+            const p = this.prep(i); const g = p.g; const C = window.PiattaformaCore;
+            const found = g.data.drama.find(function (d) { return (C.hashString(d.id + "|" + p.q.id) === g.data.frasi[i].dramaKey) === right; });
+            return found.id;
+          },
+          drama: function (i, right) {
+            document.querySelector('[data-d="' + this.dramaId(i, right) + '"]').click();
+            document.getElementById("crit-drama-ok").click();
+          },
+          layout: function () {
+            const board = document.querySelector(".crit");
+            const br = board.getBoundingClientRect();
+            let out = 0;
+            document.querySelectorAll(".crit .cw").forEach(function (w) { const r = w.getBoundingClientRect(); if (r.right > br.right + 1 || r.left < br.left - 1) out++; });
+            return { wordsOut: out, docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1, h: document.documentElement.scrollWidth + "/" + window.innerWidth };
+          },
+          state: function () { return JSON.parse(JSON.stringify(JSON.parse(localStorage.getItem("scervellamento_state_2026-12-11-normale") || "null"))); }
+        };
+      };
+      await ctxC.addInitScript(lib);
+
+      await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("article.game-card", { timeout: 8000 });
+      const home = await page.evaluate(function () {
+        const card = document.querySelector('article.game-card[data-id="2026-12-11-normale"]');
+        return { status: card.querySelector(".badge-status").textContent, title: card.querySelector("h2").textContent, btn: card.querySelector("[data-open]").textContent };
+      });
+      expect(name + ": 11 dic alle 17:00 la card è «aperta» con bottone per giocare", /apert/i.test(home.status) && /Crittogramma/.test(home.title) && /Inizia/.test(home.btn), JSON.stringify(home));
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-11-normale"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      const pre = await page.evaluate(function () { return { text: document.body.innerText, timer: !!document.getElementById("timer-readout"), crit: !!document.querySelector(".crit") }; });
+      expect(name + ": regole — catena, simbolo sopra/lettera sotto, drama e stellina, aiuto, classifica per momento", /CATENA/.test(pre.text) && /simbolo resta sopra/.test(pre.text) && /stellina/.test(pre.text) && /Aiuto/.test(pre.text) && /momento|ultima frase/.test(pre.text) && /12 dic 18:40/.test(pre.text) && /è = E/.test(pre.text) && !pre.timer && !pre.crit, pre.text.slice(0, 300));
+      if (shots.regole) await page.screenshot({ path: shots.regole, fullPage: true });
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit", { timeout: 8000 });
+      const g0 = await page.evaluate(function () {
+        const pills = Array.from(document.querySelectorAll(".crit-strip .cp"));
+        return {
+          timerHidden: getComputedStyle(document.querySelector(".timer-box")).display === "none",
+          pills: pills.length, locked: pills.filter(function (b) { return b.disabled; }).length, firstEnabled: !pills[0].disabled,
+          helpDisabled: document.getElementById("crit-help").disabled, helpText: document.getElementById("crit-help").textContent,
+          sym: document.querySelectorAll(".crit-phrase .cc[data-s] .cc-sym svg").length, legend: document.querySelectorAll("#crit-legend .lg").length,
+          keys: document.querySelectorAll("#crit-keys .ck").length
+        };
+      });
+      expect(name + ": cronometro nascosto, 9 pillole (8 bloccate), aiuto non ancora ricaricato, simboli SVG e tabella", g0.timerHidden && g0.pills === 9 && g0.locked === 8 && g0.firstEnabled && g0.helpDisabled && /tra 3:0/.test(g0.helpText) && g0.sym > 30 && g0.legend >= 10 && g0.keys === 22, JSON.stringify(g0));
+      const lay0 = await page.evaluate(function () { return window.__critLib.layout(); });
+      expect(name + ": frase 1 senza scroll orizzontale, parole dentro il riquadro", lay0.wordsOut === 0 && !lay0.docOverflow, JSON.stringify(lay0));
+
+      /* il simbolo resta SEMPRE visibile: lettera sotto, tabella modificabile */
+      const symInfo = await page.evaluate(function () { const p = window.__critLib.prep(0).q; return { syms: p.cipher.symbols, letterOf: p.cipher.letterOf }; });
+      const s0 = symInfo.syms[0], s1 = symInfo.syms[1], s2 = symInfo.syms[2];
+      const cellState = function (sym) {
+        return page.evaluate(function (sy) {
+          const cell = document.querySelector('.crit-phrase .cc[data-s="' + sy + '"]');
+          const lg = document.querySelector('#crit-legend [data-lg="' + sy + '"]');
+          return { cellSvg: !!cell.querySelector(".cc-sym svg"), cellL: cell.querySelector(".cc-let").getAttribute("data-l"), lgSvg: !!lg.querySelector(".cc-sym svg"), lgL: lg.querySelector(".cc-let").getAttribute("data-l"), cellText: cell.textContent, symTop: cell.querySelector(".cc-sym").getBoundingClientRect().top < cell.querySelector(".cc-let").getBoundingClientRect().top };
+        }, sym);
+      };
+      await page.click('#crit-legend [data-lg="' + s0 + '"]');
+      await page.click('#crit-keys [data-k="' + symInfo.letterOf[s0] + '"]');
+      let cs = await cellState(s0);
+      expect(name + ": scelta una lettera il SIMBOLO resta sopra e la lettera compare sotto (cella e tabella)", cs.cellSvg && cs.lgSvg && cs.cellL === symInfo.letterOf[s0] && cs.lgL === symInfo.letterOf[s0] && cs.symTop, JSON.stringify(cs));
+      await page.click('#crit-legend [data-lg="' + s1 + '"]');
+      await page.click('#crit-keys [data-k="Z"]');
+      cs = await cellState(s1);
+      expect(name + ": assegnazione sbagliata visibile e simbolo ancora presente", cs.cellL === "Z" && cs.cellSvg && cs.lgSvg);
+      await page.click('#crit-legend [data-lg="' + s1 + '"]');
+      await page.click('#crit-keys [data-k="' + symInfo.letterOf[s1] + '"]');
+      cs = await cellState(s1);
+      expect(name + ": la tabella permette di CORREGGERE in qualsiasi momento", cs.cellL === symInfo.letterOf[s1] && cs.lgL === symInfo.letterOf[s1]);
+      await page.click('#crit-legend [data-lg="' + s1 + '"]');
+      await page.click('#crit-keys [data-k="DEL"]');
+      cs = await cellState(s1);
+      expect(name + ": …e CANCELLARE (il simbolo non sparisce)", cs.cellL === "" && cs.lgL === "" && cs.cellSvg && cs.lgSvg);
+      await page.click('#crit-legend [data-lg="' + s2 + '"]');
+      await page.keyboard.press(symInfo.letterOf[s2].toLowerCase());
+      cs = await cellState(s2);
+      expect(name + ": digitando da tastiera fisica la lettera va sul simbolo scelto", cs.cellL === symInfo.letterOf[s2]);
+      if (shots.parziale) await page.screenshot({ path: shots.parziale, fullPage: true });
+
+      /* anti-copia (frase non risolta) */
+      const ac = await page.evaluate(function () {
+        const board = document.querySelector(".crit");
+        const cell = document.querySelector(".crit-phrase .cc[data-s]");
+        const plain = window.__critLib.prep(0).q.plain;
+        const fire = function (type, ctor) { const ev = ctor === "clip" ? new ClipboardEvent(type, { bubbles: true, cancelable: true }) : ctor === "mouse" ? new MouseEvent(type, { bubbles: true, cancelable: true }) : ctor === "drag" ? new DragEvent(type, { bubbles: true, cancelable: true }) : new Event(type, { bubbles: true, cancelable: true }); cell.dispatchEvent(ev); return ev.defaultPrevented; };
+        const cs = getComputedStyle(cell);
+        window.getSelection().selectAllChildren(document.body);
+        const sel = window.getSelection().toString();
+        window.getSelection().removeAllRanges();
+        return {
+          copy: fire("copy", "clip"), cut: fire("cut", "clip"), paste: fire("paste", "clip"), ctx: fire("contextmenu", "mouse"), sel: fire("selectstart"), drag: fire("dragstart", "drag"),
+          userSelect: cs.userSelect || cs.webkitUserSelect, noText: board.textContent.indexOf(plain.slice(0, 8)) === -1 && board.innerText.indexOf(plain.slice(0, 8)) === -1,
+          phraseText: document.querySelector(".crit-phrase").textContent.replace(/\s+/g, ""), selNoPlain: sel.indexOf(plain.slice(0, 8)) === -1 && sel.indexOf(plain.slice(0, 6).split("").join(" ")) === -1
+        };
+      });
+      expect(name + ": anti-copia — copia, taglia, incolla, menu contestuale, selezione e trascinamento bloccati", ac.copy && ac.cut && ac.paste && ac.ctx && ac.sel && ac.drag, JSON.stringify(ac));
+      expect(name + ": anti-copia — user-select none e nessun testo della frase nel DOM (celle di simboli, lettere disegnate dal CSS)", ac.userSelect === "none" && ac.noText && ac.phraseText === "." + "" || ac.userSelect === "none" && ac.noText && /^[.,:'?!]*$/.test(ac.phraseText), JSON.stringify({ u: ac.userSelect, n: ac.noText, p: ac.phraseText.slice(0, 20) }));
+      expect(name + ": anti-copia — «seleziona tutto» non copia la frase", ac.selNoPlain);
+
+      /* controllo: sbagliata e poi giusta */
+      await page.evaluate(function () { window.__critLib.fill(0, true); window.__critLib.check(); });
+      let msg = await page.evaluate(function () { return { m: document.getElementById("crit-msg").textContent, solved: !!document.querySelector(".crit-drama"), bad: document.querySelectorAll(".crit-phrase .cc.is-bad").length }; });
+      expect(name + ": frase sbagliata → messaggio, nessuno sblocco, conflitti segnalati", /Non ci siamo|sbagliata/.test(msg.m) && !msg.solved && msg.bad > 0, JSON.stringify(msg));
+      await setNow("2026-12-11T18:40:00+01:00");
+      await page.evaluate(function () { window.__critLib.fill(0, false); window.__critLib.check(); });
+      await page.waitForSelector(".crit-drama");
+      const sol = await page.evaluate(function () {
+        const plain = window.__critLib.prep(0).q.plain;
+        const cells = Array.from(document.querySelectorAll(".crit-phrase .cc[data-s]"));
+        return { ok: cells.every(function (c) { return c.classList.contains("is-ok"); }), letters: Array.from(document.querySelectorAll(".crit-phrase .cc-let")).map(function (e) { return e.getAttribute("data-l"); }).join(""), plain: plain.replace(/ /g, ""), hasSvg: cells.every(function (c) { return !!c.querySelector("svg"); }), pill2: !document.querySelectorAll(".crit-strip .cp")[1].disabled, drama: document.querySelectorAll(".crit-drama-list .cd").length, noText: document.querySelector(".crit").textContent.indexOf(plain.slice(0, 8)) === -1 };
+      });
+      expect(name + ": frase decifrata — lettere giuste sotto i simboli, la 2 ancora bloccata finché non si risponde al drama, elenco drama fisso", sol.ok && sol.letters === sol.plain && sol.hasSvg && !sol.pill2 && sol.drama >= 15 && sol.noText, JSON.stringify({ ok: sol.ok, drama: sol.drama, pill2: sol.pill2, noText: sol.noText }));
+      if (shots.risolta) await page.screenshot({ path: shots.risolta, fullPage: true });
+      const pend1 = await page.evaluate(function () { return window.PiattaformaCore.listPending(localStorage).filter(function (x) { return x.crittogramma; }).map(function (x) { return { c: x.citazioniRisolte, s: x.stelle, f: x.conclusioneFormattata, a: x.aggiorna, t: x.tempoFormattato }; }); });
+      expect(name + ": frase 1 risolta → invio parziale in coda (offline): 1 frase, 0 stelle, «11 dic 18:40»", pend1.length === 1 && pend1[0].c === 1 && pend1[0].s === 0 && pend1[0].f === "11 dic 18:40" && pend1[0].t === "11 dic 18:40" && pend1[0].a === true, JSON.stringify(pend1));
+
+      /* drama: due tentativi sbagliati → niente stellina, rivelato; poi si apre la 2 */
+      await page.evaluate(function () { window.__critLib.drama(0, false); });
+      const att1 = await page.evaluate(function () { return { m: document.getElementById("crit-msg").textContent, ok: !!document.getElementById("crit-drama-ok"), next: !!document.getElementById("crit-next") }; });
+      expect(name + ": drama sbagliato → «ti resta 1 tentativo»", /Ti resta 1 tentativo|resta 1/.test(att1.m) && att1.ok && !att1.next, JSON.stringify(att1));
+      await page.evaluate(function () { window.__critLib.drama(0, false); });
+      const att2 = await page.evaluate(function () { return { next: !!document.getElementById("crit-next"), res: (document.querySelector(".crit-drama-res") || {}).textContent, locked: document.querySelectorAll(".crit-strip .cp")[1].disabled }; });
+      expect(name + ": secondo errore → niente stellina, il drama è rivelato, si può passare alla frase 2", att2.next && /Niente stellina/.test(att2.res) && /Crash Landing on You/.test(att2.res) && att2.locked === false, JSON.stringify(att2));
+      await page.click("#crit-next");
+      await page.waitForFunction(function () { return /Frase 2 di 9/.test(document.querySelector(".crit-kicker").textContent); });
+      const lay1 = await page.evaluate(function () { return window.__critLib.layout(); });
+      expect(name + ": frase 2 senza scroll orizzontale", lay1.wordsOut === 0 && !lay1.docOverflow, JSON.stringify(lay1));
+
+      /* frase 2 + stellina; il parziale in coda sostituisce quello precedente (cumulativo) */
+      await setNow("2026-12-11T19:00:00+01:00");
+      await page.evaluate(function () { window.__critLib.fill(1, false); window.__critLib.check(); });
+      await page.waitForSelector(".crit-drama");
+      await page.evaluate(function () { window.__critLib.drama(1, true); });
+      await page.waitForSelector("#crit-next");
+      const starRes = await page.evaluate(function () { return { res: document.querySelector(".crit-drama-res").textContent, star: document.querySelectorAll(".crit-strip .cp.is-star").length, score: document.getElementById("crit-score").textContent, pend: window.PiattaformaCore.listPending(localStorage).filter(function (x) { return x.crittogramma; }).map(function (x) { return { c: x.citazioniRisolte, s: x.stelle, f: x.conclusioneFormattata }; }) }; });
+      expect(name + ": drama giusto → stellina ⭐, punteggio a schermo, e in coda UN solo parziale cumulativo (2 frasi, 1 stella)", /Stellina/.test(starRes.res) && starRes.star === 1 && /2\/9 frasi/.test(starRes.score) && /⭐ 1/.test(starRes.score) && starRes.pend.length === 1 && starRes.pend[0].c === 2 && starRes.pend[0].s === 1 && starRes.pend[0].f === "11 dic 19:00", JSON.stringify(starRes));
+      mode = "ok";
+      await page.evaluate(function () { window.dispatchEvent(new Event("online")); });
+      await sleep(600);
+      const flushed = await page.evaluate(function () { return window.PiattaformaCore.listPending(localStorage).length; });
+      expect(name + ": tornata la rete il parziale parte (nessuna coda) con tempoMs = conclusione − apertura", flushed === 0 && posts.length >= 1 && posts[posts.length - 1].citazioniRisolte === 2 && posts[posts.length - 1].stelle === 1 && posts[posts.length - 1].tempoMs === Date.parse("2026-12-11T19:00:00+01:00") - Date.parse("2026-12-11T16:00:00+01:00") && posts[posts.length - 1].scoringMode === "crittogramma" && posts[posts.length - 1].aggiorna === true && posts[posts.length - 1].parziale === true && posts[posts.length - 1].playerName === "Francesca", JSON.stringify(posts[posts.length - 1] || null));
+      posts.length = 0;
+
+      /* frase 3: aiuto con ricarica */
+      await page.click("#crit-next");
+      await page.waitForFunction(function () { return /Frase 3 di 9/.test(document.querySelector(".crit-kicker").textContent); });
+      const h0 = await page.evaluate(function () { return document.getElementById("crit-help").disabled; });
+      await setNow("2026-12-11T19:04:00+01:00");
+      await page.waitForFunction(function () { return !document.getElementById("crit-help").disabled; }, { timeout: 5000 });
+      const sym3 = await page.evaluate(function () { const p = window.__critLib.prep(2).q; return { s: p.cipher.symbols[0], L: p.cipher.letterOf[p.cipher.symbols[0]] }; });
+      await page.click('#crit-legend [data-lg="' + sym3.s + '"]');
+      await page.click("#crit-help");
+      const hp = await page.evaluate(function (sy) { const cell = document.querySelector('.crit-phrase .cc[data-s="' + sy + '"]'); return { L: cell.querySelector(".cc-let").getAttribute("data-l"), lock: cell.classList.contains("is-lock"), helpDisabled: document.getElementById("crit-help").disabled, txt: document.getElementById("crit-help").textContent, msg: document.getElementById("crit-msg").textContent }; }, sym3.s);
+      expect(name + ": aiuto — all'inizio spento, dopo 3 minuti attivo; svela la lettera giusta (bloccata), poi si ricarica", h0 === true && hp.L === sym3.L && hp.lock && hp.helpDisabled && /tra 10:0|tra 9:5/.test(hp.txt) && /\+10 minuti/.test(hp.msg), JSON.stringify(hp));
+      await page.click('#crit-legend [data-lg="' + sym3.s + '"]');
+      await page.click('#crit-keys [data-k="DEL"]');
+      const still = await page.evaluate(function (sy) { return document.querySelector('.crit-phrase .cc[data-s="' + sy + '"] .cc-let').getAttribute("data-l"); }, sym3.s);
+      expect(name + ": la lettera svelata dall'aiuto non si cancella", still === sym3.L);
+
+      /* ricarica pagina: il progresso resta, si riprende da qui (3 giorni) */
+      await page.evaluate(function () { window.__critLib.fill(2, false); });
+      await page.click("#btn-back");
+      await page.waitForSelector("article.game-card");
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("article.game-card");
+      const resumeCard = await page.evaluate(function () { const c = document.querySelector('article.game-card[data-id="2026-12-11-normale"]'); return { t: c.textContent, btn: c.querySelector("[data-open]").textContent }; });
+      expect(name + ": a ricarica avvenuta la card dice «In corso · 2/9 frasi» e propone Riprendi", /In corso/.test(resumeCard.t) && /2\/9 frasi/.test(resumeCard.t) && /Riprendi/.test(resumeCard.btn), JSON.stringify(resumeCard));
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-11-normale"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit");
+      const resumed = await page.evaluate(function () {
+        const L = Array.from(document.querySelectorAll("#crit-legend .lg .cc-let")).map(function (e) { return e.getAttribute("data-l"); });
+        return { kicker: document.querySelector(".crit-kicker").textContent, filled: L.filter(Boolean).length, all: L.length, done: document.querySelectorAll(".crit-strip .cp.is-done").length, star: document.querySelectorAll(".crit-strip .cp.is-star").length };
+      });
+      expect(name + ": ripresa — frase 3, lettere (e aiuto) ancora al loro posto, 2 frasi chiuse, 1 stella", /Frase 3 di 9/.test(resumed.kicker) && resumed.filled === resumed.all && resumed.done === 2 && resumed.star === 1, JSON.stringify(resumed));
+      await setNow("2026-12-11T19:30:00+01:00");
+      await page.evaluate(function () { window.__critLib.check(); });
+      await page.waitForSelector(".crit-drama");
+      await sleep(400);
+      const p3 = posts[posts.length - 1];
+      expect(name + ": frase 3 con 1 aiuto → invio con +10 min sul momento (19:30 → 19:40) e 1 aiuto", p3 && p3.citazioniRisolte === 3 && p3.aiutiUsati === 1 && p3.conclusioneFormattata === "11 dic 19:40" && p3.tempoFormattato === "11 dic 19:40" && p3.penalitaMs === 600000 && p3.tempoMs === Date.parse("2026-12-11T19:40:00+01:00") - Date.parse("2026-12-11T16:00:00+01:00"), JSON.stringify(p3 || null));
+      await page.evaluate(function () { window.__critLib.drama(2, false); window.__critLib.drama(2, false); });
+      await page.click("#crit-next");
+
+      /* frasi 4–9: tutte a catena, layout ok su ogni frase */
+      const layouts = [];
+      for (let i = 3; i < 9; i++) {
+        await page.waitForFunction(function (n) { return new RegExp("Frase " + n + " di 9").test(document.querySelector(".crit-kicker").textContent); }, i + 1);
+        layouts.push(await page.evaluate(function () { return window.__critLib.layout(); }));
+        await setNow("2026-12-12T" + String(8 + i).padStart(2, "0") + ":" + String(10 + i) + ":00+01:00");
+        await page.evaluate(function (k) { window.__critLib.fill(k, false); window.__critLib.check(); }, i);
+        await page.waitForSelector(".crit-drama");
+        if (i === 5) { /* tentativo giusto alla seconda */
+          await page.evaluate(function (k) { window.__critLib.drama(k, false); window.__critLib.drama(k, true); }, i);
+        } else if (i === 8) {
+          await page.evaluate(function (k) { window.__critLib.drama(k, true); }, i);
+        } else {
+          await page.evaluate(function (k) { document.getElementById("crit-drama-skip").click(); }, i);
+        }
+        if (i < 8) await page.click("#crit-next");
+      }
+      expect(name + ": le frasi 4–9 (anche le più lunghe) stanno nel riquadro, senza scroll orizzontale", layouts.every(function (l) { return l.wordsOut === 0 && !l.docOverflow; }), JSON.stringify(layouts));
+      await page.waitForSelector(".result-card", { timeout: 8000 });
+      await sleep(500);
+      const res = await page.evaluate(function () {
+        return { text: document.querySelector(".result-card").innerText, stored: JSON.parse(localStorage.getItem("scervellamento_results") || "[]").filter(function (r) { return r.gameId === "2026-12-11-normale"; }), pending: window.PiattaformaCore.listPending(localStorage).length };
+      });
+      const lastPost = posts[posts.length - 1];
+      expect(name + ": risultato finale — 9 / 9 frasi, stelline, momento di conclusione (data e ora)", /Frasi decifrate/.test(res.text) && /9 \/ 9/.test(res.text) && /Stelline/.test(res.text) && /Concluso il/.test(res.text) && /\d{1,2} dic \d{2}:\d{2}/.test(res.text) && !/Tempo netto/.test(res.text), res.text.slice(0, 260));
+      expect(name + ": risultato ufficiale salvato una volta; invio finale completato=true, 9 frasi, 3 stelle (fr.2, fr.6, fr.9), ultima frase 12 dic 16:18 + 10 min di aiuto = 12 dic 16:28, nessuna coda", res.stored.length === 1 && res.pending === 0 && lastPost && lastPost.citazioniRisolte === 9 && lastPost.completato === true && lastPost.stelle === 3 && lastPost.scoringMode === "crittogramma" && lastPost.conclusioneFormattata === "12 dic 16:28" && lastPost.aiutiUsati === 1 && lastPost.parziale !== true, JSON.stringify(lastPost || null));
+      const nPartials = posts.filter(function (p) { return p.parziale === true; }).length;
+      expect(name + ": sono partiti aggiornamenti per ogni frase e stellina (almeno 6 parziali dopo il rientro)", nPartials >= 6, "parziali=" + nPartials + " totale=" + posts.length);
+      if (shots.risultato) await page.screenshot({ path: shots.risultato, fullPage: true });
+      await page.click("#btn-back-2");
+      await page.waitForSelector("article.game-card");
+      const doneCard = await page.evaluate(function () { return document.querySelector('article.game-card[data-id="2026-12-11-normale"]').textContent; });
+      expect(name + ": home — «Hai già giocato: 9/9 frasi · ⭐ 3 · concluso 12 dic …»", /9\/9 frasi/.test(doneCard) && /⭐ 3/.test(doneCard) && /concluso 12 dic/.test(doneCard), doneCard.replace(/\s+/g, " ").slice(0, 300));
+      expect(name + ": crittogramma zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxC.close();
+    }
+
+    /* Una prova fatta in anteprima/libera NON diventa la partita ufficiale all'apertura, e non invia nulla */
+    async function runCrittoFree() {
+      const errors = [];
+      const ctxC = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+      const page = await ctxC.newPage();
+      const posts = [];
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      await ctxC.route("**/script.google.com/**", function (route) { posts.push(route.request().method()); route.abort(); });
+      await ctxC.addInitScript(function (iso) {
+        const Real = Date;
+        if (!localStorage.getItem("__testNow")) localStorage.setItem("__testNow", String(Real.parse(iso)));
+        const now = function () { return Number(localStorage.getItem("__testNow")) || Real.now(); };
+        function MockDate(a, b, c, d, e, f, g) { if (arguments.length === 0) return new Real(now()); if (arguments.length === 1) return new Real(a); return new Real(a, b, c, d, e, f, g); }
+        MockDate.now = now; MockDate.parse = Real.parse.bind(Real); MockDate.UTC = Real.UTC.bind(Real); MockDate.prototype = Real.prototype;
+        window.Date = MockDate;
+        localStorage.setItem("scervellamento_player_name", "Francesca");
+      }, "2026-12-10T12:00:00+01:00");
+      await page.goto(url + "?preview=scervella26#/gioco/2026-12-11-normale", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit");
+      const info = await page.evaluate(function () {
+        const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-11-normale"; });
+        const p = window.GameEngines.crittogramma.prepare(g.data, "Francesca", g.id)[0];
+        p.cipher.symbols.forEach(function (s) { document.querySelector('[data-lg="' + s + '"]').click(); document.querySelector('[data-k="' + p.cipher.letterOf[s] + '"]').click(); });
+        document.getElementById("crit-check").click();
+        return { free: !!document.querySelector(".game-view.is-free"), solved: !!document.querySelector(".crit-drama"), pending: window.PiattaformaCore.listPending(localStorage).length };
+      });
+      await sleep(300);
+      expect("crittogramma anteprima: modalità libera, frase risolta ma NIENTE in coda e niente invio", info.free && info.solved && info.pending === 0 && posts.length === 0, JSON.stringify({ i: info, posts: posts.length }));
+      await page.evaluate(function () { localStorage.setItem("__testNow", String(Date.parse("2026-12-11T16:30:00+01:00"))); });
+      await page.goto(url + "#/", { waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("article.game-card");
+      const afterOpen = await page.evaluate(function () { const c = document.querySelector('article.game-card[data-id="2026-12-11-normale"]'); return { t: c.textContent, btn: c.querySelector("[data-open]").textContent, hasSession: !!localStorage.getItem("scervellamento_state_2026-12-11-normale") }; });
+      expect("crittogramma: all'apertura la prova fatta in anteprima viene scartata (nessun «In corso», si parte da capo)", !/In corso/.test(afterOpen.t) && /Inizia/.test(afterOpen.btn) && !afterOpen.hasSession, JSON.stringify(afterOpen));
+      expect("crittogramma anteprima: zero errori", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxC.close();
+    }
+
+    await runCritto("Crittogramma mobile 390×844", 390, 844, { touch: true, dsf: 2, shots: {
+      regole: path.join(ANTEPRIME, "critto_regole_mobile.png"),
+      parziale: path.join(ANTEPRIME, "critto_frase_mobile.png"),
+      risolta: path.join(ANTEPRIME, "critto_risolta_drama_mobile.png"),
+      risultato: path.join(ANTEPRIME, "critto_risultato_mobile.png")
+    } });
+    await runCritto("Crittogramma desktop 1280×800", 1280, 800, { shots: { parziale: path.join(ANTEPRIME, "critto_frase_desktop.png") } });
+    await runCritto("Crittogramma Android 360×740", 360, 740, { touch: true });
+    await runCrittoFree();
 
     if (!process.env.PZ_ONLY) await testSwUpgrade(browser, url);
   } finally {

@@ -143,6 +143,19 @@
     return (config.games || []).find(function (g) { return g.id === id; }) || null;
   }
 
+  /**
+   * Sessione salvata del gioco. Una partita di prova (anteprima / modalità libera) non deve
+   * mai diventare la partita ufficiale quando la puntata si apre: la scartiamo.
+   */
+  function loadSession(game) {
+    var session = Core.loadGameSession(storage, game.id);
+    if (session && session.freePlay && Core.isInOfficialWindow(game, nowMs()) && !officialResult(game.id)) {
+      Core.clearGameSession(storage, game.id);
+      return null;
+    }
+    return session;
+  }
+
   function officialResult(gameId) {
     var name = playerName();
     return Core.listResults(storage).find(function (r) {
@@ -161,7 +174,7 @@
     games.forEach(function (game) {
       var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
       var official = officialResult(game.id);
-      var session = Core.loadGameSession(storage, game.id);
+      var session = loadSession(game);
       var inProgress = session && session.engineState && !session.completed;
       html += '<article class="game-card' +
         (status === "locked" ? " is-locked" : "") +
@@ -179,7 +192,10 @@
       if (pace) html += '<p class="meta">' + escapeHtml(pace) + "</p>";
       html += '<p class="countdown" data-countdown="' + escapeHtml(game.id) + '"></p>';
       if (official) {
-        html += '<p class="meta">Hai già giocato: ' + (official.pezziSistemati != null
+        html += '<p class="meta">Hai già giocato: ' + (official.citazioniRisolte != null
+          ? official.citazioniRisolte + "/" + official.totaleDomande + " frasi · ⭐ " + (official.stelle || 0) +
+            " · concluso " + (official.conclusioneFormattata || "—")
+          : official.pezziSistemati != null
           ? (official.stella ? "⭐ stella · " : "senza stella · ") +
             "tempo effettivo " + (official.tempoEffettivoFormattato || Core.formatTempo(official.tempoMs)) +
             " · " + (official.aiutiUsati || 0) + (official.aiutiUsati === 1 ? " aiuto" : " aiuti")
@@ -189,6 +205,11 @@
           : official.scoringMode === "dadi"
           ? official.risposteEsatte + "/" + official.totaleDomande + " punti in " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
+      } else if (inProgress && game.noTimer) {
+        var cq = (session.engineState && session.engineState.q) || [];
+        var solvedN = cq.filter(function (x) { return x && x.solved; }).length;
+        var starN = cq.filter(function (x) { return x && x.star; }).length;
+        html += '<p class="meta">In corso · ' + solvedN + "/" + (cq.length || 9) + " frasi decifrate · ⭐ " + starN + "</p>";
       } else if (inProgress) {
         var waitingTitle = session.engineState && session.engineState.complete && !session.engineState.titleResolved;
         html += '<p class="meta">' + (waitingTitle
@@ -355,7 +376,9 @@
         escapeHtml(game.id) + '" data-countdown-kind="close"></p>';
     }
     var startLabel = inProgress ? "▶ Riprendi" : (free && status === "closed" ? "Gioca per divertimento" : "Inizia");
-    var progressNote = inProgress
+    var progressNote = inProgress && game.noTimer
+      ? '<p class="meta">Hai una partita in corso: riparti da dove eri rimasta, i progressi sono salvati.</p>'
+      : inProgress
       ? '<p class="meta">Hai una partita in corso. Tempo netto finora: ' +
         escapeHtml(Core.formatTempo((session.timer && session.timer.elapsedMs) || 0)) +
         ". Il cronometro riparte quando tocchi Riprendi.</p>"
@@ -401,7 +424,7 @@
     $("btn-inizia").addEventListener("click", function () {
       state.intent = "play";
       state.freePlay = free;
-      beginPlay(game, { official: official, session: Core.loadGameSession(storage, game.id), status: status });
+      beginPlay(game, { official: official, session: loadSession(game), status: status });
     });
     updateCountdowns();
     if (state.countdownId) clearInterval(state.countdownId);
@@ -413,7 +436,7 @@
     if (!game) { goHome(); return; }
     var status = Core.getGameStatus(game, nowMs(), { preview: state.preview });
     var official = officialResult(game.id);
-    var session = Core.loadGameSession(storage, game.id);
+    var session = loadSession(game);
     var intent = state.intent || "intro";
     state.intent = "intro";
 
@@ -461,7 +484,7 @@
     state.timer = Core.TimerEngine.fromState(savedTimer || { elapsedMs: 0 });
 
     main.innerHTML =
-      '<div class="game-view' + (state.freePlay ? " is-free" : "") + '">' +
+      '<div class="game-view' + (state.freePlay ? " is-free" : "") + (game.noTimer ? " no-timer" : "") + '">' +
         (state.freePlay
           ? '<div class="free-banner" id="free-banner">Modalità libera · per divertimento. Il risultato <strong>non entra in classifica</strong> e non viene inviato al foglio.</div>'
           : "") +
@@ -517,6 +540,7 @@
         if (state.mounted) persistSession();
       },
       onProgress: function () { persistSession(); },
+      onPartial: onGamePartial,
       onComplete: onGameComplete
     });
 
@@ -616,6 +640,21 @@
       result.aiutiUsati = score.aiutiUsati || 0;
     }
 
+    /* Crittogramma: frasi, stelline e MOMENTO di conclusione (tempoMs = conclusione − apertura, per l'ordinamento). */
+    if (score.crittogramma) {
+      result.crittogramma = true;
+      result.aggiorna = true;
+      result.citazioniRisolte = score.citazioniRisolte;
+      result.stelle = score.stelle;
+      result.stella = score.stelle;
+      result.aiutiUsati = score.aiutiUsati || 0;
+      result.penalitaMs = score.penalitaMs || 0;
+      result.completato = !!score.completato;
+      result.conclusioneMs = score.conclusioneMs;
+      result.conclusioneFormattata = score.conclusioneFormattata;
+      result.tempoFormattato = score.conclusioneFormattata;
+    }
+
     /* Campi extra del Puzzle: completato, pezzi, aiuti, tempo effettivo (con penalità), immagine. */
     if (score.puzzle) {
       result.completato = !!score.completato;
@@ -633,6 +672,24 @@
       result.tentativiTitolo = score.tentativiTitolo || 0;
     }
     return result;
+  }
+
+  /** Invio parziale (Crittogramma): ogni frase risolta o stellina aggiorna la riga in classifica. */
+  function onGamePartial(score) {
+    if (!state.game || !score || !score.citazioniRisolte) return;
+    var record = Core.shouldRecordOfficial(state.game, nowMs(), { freePlay: state.freePlay });
+    if (!record) return;
+    var result = buildResultFromScore(score);
+    result.parziale = true;
+    var me = playerName();
+    /* Il nuovo invio è cumulativo: sostituisce i parziali ancora in coda. */
+    Core.listPending(storage).forEach(function (x) {
+      if (x.gameId === result.gameId && x.playerName === me && x.crittogramma) Core.removePending(storage, x.queueId);
+    });
+    Core.submitResult(result, config.sheetsEndpoint || "", {
+      storage: storage,
+      online: navigator.onLine !== false
+    }).then(function () { refreshChrome(); });
   }
 
   function onGameComplete(score) {
@@ -736,7 +793,15 @@
                 '<p class="puzzle-reveal-meta">' + escapeHtml([result.immagineAnno, result.immaginePiattaforma ? "su " + result.immaginePiattaforma : ""].filter(Boolean).join(" · ")) + "</p>" +
               "</div>"
             : "") +
-          (result.pezziSistemati != null
+          (result.citazioniRisolte != null
+            ? '<div class="result-grid">' +
+                '<div><span class="k">Frasi decifrate</span><span class="v">' + result.citazioniRisolte + " / " + result.totaleDomande + "</span></div>" +
+                '<div><span class="k">Stelline</span><span class="v">⭐ ' + (result.stelle || 0) + "</span></div>" +
+                '<div><span class="k">Concluso il</span><span class="v">' + escapeHtml(result.conclusioneFormattata || result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>"
+            : result.pezziSistemati != null
             ? '<div class="result-grid">' +
                 '<div><span class="k">Stella</span><span class="v">' + (result.stella ? "⭐ Sì" : "No") + "</span></div>" +
                 '<div><span class="k">Pezzi sistemati</span><span class="v">' + result.pezziSistemati + " / " + result.totaleDomande + "</span></div>" +
@@ -854,6 +919,7 @@
 
   document.addEventListener("visibilitychange", function () {
     if (!state.game || !state.timer || state.timer.isStopped()) return;
+    if (state.game.noTimer) return;
     if (document.hidden) {
       if (state.timer.isRunning()) {
         state.pausedByHide = true;

@@ -12,6 +12,7 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
   - **Impiccato · Il giullare e la forca** (bonus, 3 dic) — 5 nomi, tastiera italiana, aiuto a ricarica.
   - **Puzzle · Il fotogramma frantumato** (normale, 5–6 dic) — 30 pezzi magnetici con incastri jigsaw, 3 immagini a rotazione.
   - **Dadi K-pop · Chi c'è sul dado?** (bonus, 9 dic) — 5 manche: un dado 3D gira per 10 secondi (nomi di gruppi K-pop in stampatello o forme geometriche), poi si scelgono i gruppi visti da un elenco fisso di 30 + «NON C'È». Punti: +1 per gruppo giusto, −1 per sbagliato (min 0 per manche), «NON C'È» giusto = 1; 15 punti in tutto per tutte; a parità vince il tempo netto. Gruppi, durata e manche si cambiano in `config.js` (`DADI_GRUPPI`, `DADI_REGOLE`). Nessuna musica di sottofondo.
+  - **Crittogramma · Messaggi cifrati** (normale, 11–13 dic) — 9 frasi di drama asiatici a simboli, a catena: la successiva si apre solo dopo aver decifrato la precedente e risposto a «da quale drama viene?» (stellina ⭐ se indovini; elenco fisso di 19 titoli, 2 tentativi o «salta»). Classifica: frasi decifrate, poi stelline, poi **momento di conclusione** (giorno e ora dell'ultima frase risolta). Dettagli nella sezione dedicata.
 - Tre motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **musica**.
 - Nome/nickname salvato sul telefono, modificabile prima di iniziare.
 - **⏸ Metti in pausa / ▶ Riprendi**: il tabellone si offusca (niente sbirciatine) e il tempo netto si ferma. Se chiudi la scheda o ti arriva una chiamata, il cronometro si pausa da solo e al rientro ti chiede se vuoi riprendere.
@@ -71,7 +72,7 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - `type`: `"bonus"` (veloce, un'ora e un quarto) oppure `"normale"` (impegnativo, più giorni; risultati annunciati dopo la chiusura)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
 - `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica`
-- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"` oppure `"dadi"`
+- `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"`, `"dadi"` oppure `"crittogramma"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
 La mappatura dei motori alle date è **provvisoria** finché Francesca non assegna il gioco definitivo a ogni puntata: basta cambiare `engine`, `title`, `subtitle` e `data`.
@@ -112,6 +113,19 @@ Apre sabato 5 dicembre alle 16:00 e chiude domenica 6 dicembre alle 23:00 (Europ
 | 3 | *Broken Rage* (ブロークン・レイジ) — film di Takeshi Kitano | 2024 (Venezia) · su Prime Video dal 14 feb 2025 | **Prime Video** | [Amazon MGM Studios](https://press.amazonmgmstudios.com/us/en/press-release/prime-video-to-premiere-amazon-original-film-broke) · [Variety](https://variety.com/2025/tv/news/takeshi-kitano-broken-rage-prime-video-1236277183/) | still promozionale 3649×2052 da [TMDB](https://image.tmdb.org/t/p/original/vJ8hQnwkNjTZ7LiZirfIZ6Im9aa.jpg) |
 
 Le immagini sono state ritagliate in 3:2 e ottimizzate in webp 1200×800 (`assets/puzzle/puzzle-1.webp`, `-2`, `-3`) con `python3 tools/prepara_puzzle.py`. La disponibilità sulle piattaforme può variare da paese a paese e nel tempo (le licenze di Viki e Netflix cambiano).
+
+## Crittogramma · «Messaggi cifrati» (normale dell'11–13 dicembre)
+
+- **Gioco**: nove frasi in italiano, dalla più facile alla più difficile. Ogni lettera è nascosta da un simbolo (24 forme SVG); stesso simbolo = stessa lettera nella stessa frase. Spazi e punteggiatura si vedono, gli accenti no (è = E, già = GIA). In ogni casella il **simbolo resta sempre sopra** e la lettera scelta compare sotto; una **tabella dei simboli** permette di correggere o cancellare in qualsiasi momento (lettere doppie segnalate in rosso). Si può usare anche la tastiera fisica.
+- **Catena**: la frase n+1 si apre solo dopo aver decifrato la n (pulsante «Controlla la frase») **e** chiuso la domanda sul drama. Le pillole in alto mostrano lo stato (✓, ⭐, 🔒).
+- **Drama e stellina**: elenco fisso di 19 titoli (i 9 giusti + 10 intrusi, in ordine alfabetico). **2 tentativi** per frase (`tentativiDrama`), oppure «Salta». Stellina ⭐ se indovini. A fine passaggio il drama giusto viene rivelato.
+- **Aiuto 💡**: svela la lettera del simbolo scelto. Primo aiuto 3 minuti dopo l'apertura di ogni frase, poi uno ogni 10 minuti, massimo 5 in tutta la puntata, e **+10 minuti** sul momento di conclusione per ogni aiuto (`aiutoPrimoSec`, `aiutoRicaricaSec`, `aiutiMax`, `aiutoPenalitaMin` in `CRITTO_REGOLE`).
+- **Classifica**: 1) frasi decifrate (max 9), 2) stelline, 3) a parità vince chi ha concluso per prima: conta il **momento** (es. «12 dic 18:40») in cui ha risolto l'ultima frase (+ penalità aiuti). Il tempo netto non conta (il cronometro è nascosto e non si mette in pausa).
+- **Tre giorni**: lo stato (lettere, frasi risolte, stelline) è salvato nel browser; si può chiudere e riprendere quando si vuole. Una prova fatta in anteprima/modalità libera viene scartata all'apertura della puntata.
+- **Invio alla classifica**: a ogni frase risolta e a ogni stellina parte un aggiornamento *cumulativo* (in coda se offline; quelli vecchi ancora in coda vengono sostituiti). Alla fine delle nove si invia il risultato finale (`completato: sì`).
+- **Anti-copia**: nel DOM non c'è mai il testo della frase (simboli = SVG, lettere disegnate da un pseudo-elemento CSS), `user-select: none` e `-webkit-touch-callout: none` (niente selezione né pressione lunga), bloccati copia/taglia/incolla/menu contestuale/trascinamento, stampa disattivata sul gioco. Nel `config.js` le frasi sono **offuscate** (XOR + esadecimale) e la chiave dei simboli è diversa per ogni giocatrice (seme = nickname + puntata + frase). Non è una cassaforte (chi apre gli strumenti per sviluppatori può decodificare, e uno screenshot si può sempre fare), ma impedisce il copia-incolla e la ricerca su Google.
+- **Cambiare una frase**: in una console con `core.js` e `games/crittogramma.js` caricati, `GameEngines.crittogramma.encodeText("Nuova frase")` restituisce il testo offuscato da mettere in `cifrata`; `dramaKey` = `PiattaformaCore.hashString(idDrama + "|" + idFrase)`.
+- **Google Sheets** (serve **ri-distribuire `Code.gs`**): le righe del Crittogramma riusano le colonne esistenti (RisposteEsatte/ParoleIndovinate = frasi, TotaleDomande = 9, TempoMs = conclusione − apertura, TempoFormattato = «12 dic 18:40», **Stella = numero di stelline**, Completato = sì/no, AiutiUsati, Errori). Lo script aggiorna la riga della giocatrice solo se migliora e ordina `ClassificaGiochi` per frasi → stelline → momento. Il momento non entra nel tempo totale della classifica generale. Senza la nuova versione dello script la riga resterebbe ferma al primo invio.
 
 ## Struttura della cartella
 

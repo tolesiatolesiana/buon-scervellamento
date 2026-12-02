@@ -24,7 +24,10 @@
       "Classifica: prima i punti (massimo 15), a parità vince il tempo netto più breve. In ogni manche: +1 per ogni gruppo giusto, −1 per ogni gruppo sbagliato (mai sotto zero); «NON C'È» giusto vale 1.",
     puzzle:
       "Classifica: prima chi ha la stella ⭐ (titolo indovinato), poi il tempo effettivo più basso = tempo netto + 60 secondi per ogni aiuto usato. " +
-      "Si entra in classifica solo completando il puzzle (i non completati restano in fondo). A parità di stella e tempo, meno aiuti; poi chi ha inviato prima."
+      "Si entra in classifica solo completando il puzzle (i non completati restano in fondo). A parità di stella e tempo, meno aiuti; poi chi ha inviato prima.",
+    crittogramma:
+      "Classifica: 1) frasi decifrate (max 9), 2) stelline ⭐ (drama indovinato), 3) a parità vince chi ha concluso per prima: conta il momento (giorno e ora) in cui hai risolto l'ultima frase, " +
+      "più 10 minuti per ogni aiuto usato. Il tempo netto non conta."
   };
 
   function gameStateKey(gameId) {
@@ -165,6 +168,18 @@
     return hour + ":" + minute;
   }
 
+  /**
+   * Momento di conclusione, ora italiana: "12 dic 18:40".
+   * Usato dal Crittogramma sia a schermo sia nel foglio.
+   */
+  function formatConclusione(isoOrMs) {
+    var p = romeParts(isoOrMs);
+    if (!p) return "—";
+    var h = String(parseInt(p.hour, 10)).padStart(2, "0");
+    var m = String(p.minute == null ? "00" : p.minute).padStart(2, "0");
+    return p.day + " " + p.month + " " + h + ":" + m;
+  }
+
   function formatDay(parts) {
     return parts.weekday + " " + parts.day + " " + parts.month;
   }
@@ -214,6 +229,10 @@
     } else if (mode === "dadi") {
       /* Prima i punti, poi il tempo (meno secondi = più punti): un solo numero ordinabile. */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
+    } else if (mode === "crittogramma") {
+      /* Frasi, poi stelline (la classifica vera usa anche il momento di conclusione). */
+      var stelle = Math.max(0, Number(input && input.stelle) || 0);
+      punteggio = esatte * 100 + stelle * 10;
     } else if (mode === "puzzle") {
       /* Stella vale di più del tempo; il tempo è quello effettivo (netto + penalità aiuti). */
       var eff = Number(input && input.tempoEffettivoMs);
@@ -583,6 +602,12 @@
     var pa = Number(a.paroleIndovinate != null ? a.paroleIndovinate : a.risposteEsatte) || 0;
     var pb = Number(b.paroleIndovinate != null ? b.paroleIndovinate : b.risposteEsatte) || 0;
     if (pb !== pa) return pb - pa;
+    /* Crittogramma: a parità di frasi contano le stelline (più = meglio), poi il momento di conclusione. */
+    if (a.scoringMode === "crittogramma" && b.scoringMode === "crittogramma") {
+      var sta = Number(a.stelle) || 0;
+      var stb = Number(b.stelle) || 0;
+      if (sta !== stb) return stb - sta;
+    }
     var ta = Number(a.tempoMs) || 0;
     var tb = Number(b.tempoMs) || 0;
     if (ta !== tb) return ta - tb;
@@ -629,6 +654,7 @@
     formatCountdown: formatCountdown,
     formatRome: formatRome,
     formatWindow: formatWindow,
+    formatConclusione: formatConclusione,
     paceLabel: paceLabel,
     computeScore: computeScore,
     TimerEngine: TimerEngine,

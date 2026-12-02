@@ -216,6 +216,57 @@ var DADI_REGOLE = {
   totalPoints: 15    // somma dei punti massimi (uguale per tutte, anche con dadi diversi)
 };
 
+/**
+ * Crittogramma · Messaggi cifrati (11–13 dic).
+ * Le nove frasi (in ordine di difficoltà) sono OFFUSCATE: nel file non c'è mai il testo
+ * leggibile, così non si trova con un copia-incolla né con la ricerca nella pagina.
+ * Per cambiarle: normalizeText + encodeText di games/crittogramma.js (vedi README).
+ */
+var CRITTO_REGOLE = {
+  chiave: "scervella26",   // chiave dell'offuscamento
+  tentativiDrama: 2,       // tentativi per indovinare il drama dopo ogni frase
+  aiutoPrimoSec: 180,      // primo aiuto disponibile 3 minuti dopo l'apertura della frase
+  aiutoRicaricaSec: 600,   // poi si ricarica ogni 10 minuti
+  aiutiMax: 5,             // al massimo 5 aiuti in tutta la puntata
+  aiutoPenalitaMin: 10     // ogni aiuto sposta il momento di conclusione di +10 minuti
+};
+
+/** Elenco fisso dei drama tra cui scegliere (i 9 giusti più alcuni intrusi). Ordine alfabetico. */
+var CRITTO_DRAMA = [
+  { id: "bof", titolo: "Boys Over Flowers" },
+  { id: "businessproposal", titolo: "Business Proposal" },
+  { id: "cloy", titolo: "Crash Landing on You" },
+  { id: "goblin", titolo: "Goblin" },
+  { id: "hcc", titolo: "Hometown Cha-Cha-Cha" },
+  { id: "hdl", titolo: "Hotel Del Luna" },
+  { id: "dots", titolo: "I discendenti del sole" },
+  { id: "iokaytonotbeokay", titolo: "It's Okay to Not Be Okay" },
+  { id: "itaewon", titolo: "Itaewon Class" },
+  { id: "woo", titolo: "La straordinaria avvocata Woo" },
+  { id: "mrsunshine", titolo: "Mr. Sunshine" },
+  { id: "mlfts", titolo: "My Love from the Star" },
+  { id: "mymister", titolo: "My Mister" },
+  { id: "reply1988", titolo: "Reply 1988" },
+  { id: "sonata", titolo: "Sonata d'inverno" },
+  { id: "squidgame", titolo: "Squid Game" },
+  { id: "theglory", titolo: "The Glory" },
+  { id: "2521", titolo: "Twenty-Five Twenty-One" },
+  { id: "vincenzo", titolo: "Vincenzo" }
+];
+
+/** Le nove frasi: cifrata = testo normalizzato (MAIUSCOLO, senza accenti) offuscato; dramaKey = controllo del drama. */
+var CRITTO_FRASI = [
+  { id: "f1", cifrata: "3243333d3a31294c287e162731203c39453f2e20757a3a22313d5631254c317d64272245333a292d4c326677292a2a3c33452b25346162324d", dramaKey: 4116559103 },
+  { id: "f2", cifrata: "202645263f453c2933767f5f43263724262d4c2d73162037203e3a244c3c2e7e7721265f5225312d4c32777b23312052382020202e12652726362139453c233266795d", dramaKey: 1237110855 },
+  { id: "f3", cifrata: "3b222c52312c2d4c357378272a4527392825222812723a4326273f453c3e247d7530363533243125424176113c3124523f2b4c3c2e7b162331203d3526393c20667f53302a3e39452825417f735d", dramaKey: 1941237160 },
+  { id: "f4", cifrata: "3d263621232b234c377b603643353724452123337b64364d45232320204c227a7353202a3c22244c2941647f25263737562c224c3067733f43283d3b2022382e1e16322d263a33453f29417e7753252c3c3345294c267b77533026203f31382d4f", dramaKey: 1196476419 },
+  { id: "f5", cifrata: "322f3f3b3728232f28127f3d302c373b204c2d2f717e36433637562b232241617f322e2a523f2b3f25247f735d432c3d5621253a247c6236312a52273029202d7316352c372837452f242412623a43233324244c3e28737a292237375621254c2f6779252c4b", dramaKey: 1260526454 },
+  { id: "f6", cifrata: "2026453322313e2d3777642026373d563439292d12663c2d31375a452f2d2f71733f2f2020394521232d667f53312c31393728254d127b32432c5222302325417e7f53372020242a4c2a287c795322293e37452a252f7718", dramaKey: 1852137249 },
+  { id: "f7", cifrata: "232637313e204c252d12713a2c373c3945293e201274362f293d5a453c2933717e36432b3d38452023417764324f452233372f2424127321224523232020202e12713a36362639494c23267c7f53242c3d242b234c2412652722313d562729202d7d18", dramaKey: 1505289941 },
+  { id: "f8", cifrata: "25224530332b294041627321202d37563439293266775326453e374521252012603a37245c5624222f29771620264537562c223f2e7e7f272245375636383e207c775f43205226372936287d653243205234202020201c", dramaKey: 2130471230 },
+  { id: "f9", cifrata: "3f2245243f312d4c2f7d78532645353f303f3820081630442052352d254c377b60364336275636383e2076735330313724372d38241e163643263a3f452f2333607353264526242a3a2d41677853333737352c3c253b7b795d", dramaKey: 1172966578 }
+];
+
 window.PiattaformaConfig = {
   titolo: "Buon Scervellamento!",
   sottotitolo: "Cinema e musica dell'Asia · una puntata alla volta",
@@ -250,8 +301,12 @@ window.PiattaformaConfig = {
       "In classifica vince chi fa più punti; a parità, il tempo netto più breve (i 10 secondi di ogni dado contano per tutte). È un gioco BONUS: finisci tutto in pochi minuti."
     ],
     crittogramma: [
-      "Decifra un messaggio nascosto tra drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
-      "È un gioco NORMALE: hai più giorni per pensarci. In classifica conteranno le risposte e il tempo netto."
+      "Nove frasi di drama asiatici, dalla più facile alla più difficile. Ogni lettera è nascosta da un SIMBOLO: stesso simbolo = stessa lettera. Spazi e punteggiatura si vedono; gli accenti no (è = E, già = GIA).",
+      "Tocca un simbolo e scegli la lettera: in ogni casella il simbolo resta sopra e la lettera che hai scelto compare sotto. La tabella dei simboli ti fa correggere o cancellare in qualsiasi momento. Quando hai finito, «Controlla la frase».",
+      "Le frasi si aprono a CATENA: la successiva si sblocca solo dopo aver decifrato la precedente e chiuso la domanda «da quale drama viene?». Se indovini il drama dall'elenco (2 tentativi, oppure salti) prendi una stellina ⭐.",
+      "Hai tre giorni: puoi chiudere e riprendere quando vuoi, i progressi restano salvati in questo browser (usa sempre lo stesso telefono o computer). I simboli sono diversi per ogni giocatrice e il testo non si può copiare né selezionare.",
+      "Aiuto 💡: svela la lettera di un simbolo. Si ricarica col tempo (il primo dopo 3 minuti su ogni frase, poi uno ogni 10 minuti, massimo 5 in tutto) e costa +10 minuti sul tuo momento di conclusione.",
+      "In classifica: 1) frasi decifrate, 2) stelline, 3) a parità vince chi ha concluso per prima. Conta il giorno e l'ora in cui risolvi l'ultima frase (es. 12 dic 18:40), non il tempo netto."
     ],
     musica: [
       "Ascolta e indovina l'OST o il brano (K-pop, C-pop, J-pop). I contenuti di questa puntata arriveranno a breve.",
@@ -313,11 +368,15 @@ window.PiattaformaConfig = {
       pace: "impegnativo",
       engine: "crittogramma",
       title: "Crittogramma · Messaggi cifrati",
-      subtitle: "In arrivo: decifra un messaggio nascosto tra drama e OST",
+      subtitle: "9 frasi di drama a simboli, a catena: decifrale, indovina il drama e prendi le stelline",
       opensAt: "2026-12-11T16:00:00+01:00",
       closesAt: "2026-12-13T23:00:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      data: {}
+      scoringMode: "crittogramma",
+      noTimer: true,
+      data: Object.assign({}, CRITTO_REGOLE, {
+        frasi: CRITTO_FRASI,
+        drama: CRITTO_DRAMA
+      })
     },
     {
       id: "2026-12-16-bonus",

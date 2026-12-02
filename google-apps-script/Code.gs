@@ -12,6 +12,15 @@
  * Le righe del puzzle non contano come «parole indovinate» nella classifica generale;
  * per il tempo totale di una giocatrice si somma il tempo effettivo (con la penalità).
  *
+ * CRITTOGRAMMA (11–13 dicembre): le righe riusano le colonne esistenti (nessuna colonna nuova):
+ *   RisposteEsatte / ParoleIndovinate = frasi decifrate (su 9), TotaleDomande = 9,
+ *   TempoMs = momento di conclusione − apertura della puntata (ms), TempoFormattato = «12 dic 18:40»,
+ *   Stella = NUMERO di stelline, Completato = sì/no (tutte e nove chiuse), AiutiUsati, Errori.
+ * La piattaforma invia un AGGIORNAMENTO a ogni frase risolta (campo `aggiorna`): la riga della
+ * giocatrice viene aggiornata solo se migliora (più frasi, oppure stesse frasi e più stelline).
+ * Classifica della puntata = frasi (desc), stelline (desc), a parità MOMENTO DI CONCLUSIONE (asc).
+ * Il tempo del Crittogramma NON entra nel tempo totale della classifica generale.
+ *
  * Come si installa (2 minuti):
  *  1. Crea un nuovo Foglio Google (es. "Classifica Scervellamento") e tienilo PRIVATO.
  *  2. Estensioni → Apps Script, cancella il codice di default e incolla QUESTO file.
@@ -192,17 +201,8 @@ function doPost(e) {
     return _json_({ ok: false, rejected: true, error: "Fuori dalla finestra della puntata: risultato non registrato." });
   }
 
-  var last = sheet.getLastRow();
-  if (last >= 2) {
-    var values = sheet.getRange(2, 1, last - 1, INTESTAZIONE_RISULTATI.length).getValues();
-    for (var i = 0; i < values.length; i++) {
-      if (String(values[i][1]) === giocatrice && String(values[i][2]) === giocoId) {
-        return _json_({ ok: true, duplicate: true, message: "Punteggio già presente, non sovrascritto." });
-      }
-    }
-  }
-
   var puzzle = data.pezziSistemati !== undefined || data.PezziSistemati !== undefined;
+  var crit = !puzzle && (_vero_(data.crittogramma) || data.citazioniRisolte !== undefined);
   var riga = [
     data.timestamp || new Date().toISOString(),
     giocatrice,
@@ -217,19 +217,72 @@ function doPost(e) {
     data.statoInvio || "ricevuto",
     // Il puzzle non ha «parole»: la colonna resta vuota e non gonfia la classifica generale.
     puzzle ? "" : _numOr_(data.paroleIndovinate, data.ParoleIndovinate, data.risposteEsatte, data.RisposteEsatte),
-    puzzle ? "" : _siNo_(data.superato != null ? data.superato : data.Superato),
-    puzzle ? "" : _numOr_(data.setAssegnato, data.SetAssegnato),
+    puzzle || crit ? "" : _siNo_(data.superato != null ? data.superato : data.Superato),
+    puzzle || crit ? "" : _numOr_(data.setAssegnato, data.SetAssegnato),
     _numOr_(data.aiutiUsati, data.AiutiUsati),
     _numOr_(data.errori, data.Errori),
     puzzle ? _numOr_(data.pezziSistemati, data.PezziSistemati) : "",
-    puzzle ? _siNo_(data.completato != null ? data.completato : data.Completato) : "",
+    puzzle || crit ? _siNo_(data.completato != null ? data.completato : data.Completato) : "",
     puzzle ? _numOr_(data.tempoEffettivoMs, data.TempoEffettivoMs, data.tempoMs, data.TempoMs) : "",
     puzzle ? _numOr_(data.immagineAssegnata, data.ImmagineAssegnata) : "",
-    puzzle ? _siNo_(data.stella != null ? data.stella : data.Stella) : ""
+    puzzle ? _siNo_(data.stella != null ? data.stella : data.Stella)
+      : (crit ? _numOr_(data.stelle, data.Stelle, data.stella) : "")
   ];
-  sheet.appendRow(riga);
+  if (crit) {
+    /* «12 dic 18:40» deve restare testo: Fogli potrebbe leggerlo come data. */
+    riga[8] = String(riga[8]);
+  }
+
+  var last = sheet.getLastRow();
+  if (last >= 2) {
+    var values = sheet.getRange(2, 1, last - 1, INTESTAZIONE_RISULTATI.length).getValues();
+    for (var i = 0; i < values.length; i++) {
+      if (String(values[i][1]) === giocatrice && String(values[i][2]) === giocoId) {
+        /* Crittogramma: la riga si aggiorna, ma solo se la giocatrice è migliorata (mai peggiorata). */
+        if (crit && _vero_(data.aggiorna) && !_leggiRiga_(values[i]).puzzle &&
+            _critMigliora_(_leggiRiga_(values[i]), _leggiRiga_(riga))) {
+          _scriviRiga_(sheet, i + 2, riga, true);
+          aggiornaClassifica();
+          return _json_({ ok: true, duplicate: false, updated: true });
+        }
+        return _json_({ ok: true, duplicate: true, message: "Punteggio già presente, non sovrascritto." });
+      }
+    }
+  }
+
+  if (crit) {
+    _scriviRiga_(sheet, sheet.getLastRow() + 1, riga, true);
+  } else {
+    sheet.appendRow(riga);
+  }
   aggiornaClassifica();
   return _json_({ ok: true, duplicate: false });
+}
+
+/** true / "true" / "sì" / 1 → true. */
+function _vero_(v) {
+  var s = String(v === undefined || v === null ? "" : v).toLowerCase();
+  return s === "true" || s === "si" || s === "sì" || s === "1" || s === "yes";
+}
+
+/** Scrive una riga di Risultati; col testo (TempoFormattato) forzato a testo, così «12 dic 18:40» non diventa una data. */
+function _scriviRiga_(sheet, numeroRiga, riga, testo) {
+  if (testo) {
+    var cella = sheet.getRange(numeroRiga, 9, 1, 1);
+    if (cella.setNumberFormat) cella.setNumberFormat("@");
+  }
+  sheet.getRange(numeroRiga, 1, 1, riga.length).setValues([riga]);
+}
+
+/**
+ * (Una riga inviata con la VECCHIA versione dello script, senza stelline, si può comunque aggiornare.)
+ * Il nuovo invio del Crittogramma sostituisce la riga solo se migliora:
+ * più frasi, oppure stesse frasi e più stelline, oppure stesse frasi e stelline ma ora completato.
+ */
+function _critMigliora_(vecchia, nuova) {
+  if (nuova.parole !== vecchia.parole) return nuova.parole > vecchia.parole;
+  if (nuova.stelle !== vecchia.stelle) return nuova.stelle > vecchia.stelle;
+  return !!nuova.completato && !vecchia.completato;
 }
 
 function doGet(e) {
@@ -271,6 +324,13 @@ function _confrontaClassifica_(a, b) {
  * Per gli altri giochi come _confrontaClassifica_.
  */
 function _confrontaPuntata_(a, b) {
+  /* Crittogramma: frasi (desc), stelline (desc), momento di conclusione = tempoMs (asc), poi invio. */
+  if (a.crit && b.crit) {
+    if (a.parole !== b.parole) return b.parole - a.parole;
+    if (a.stelle !== b.stelle) return b.stelle - a.stelle;
+    if (a.tempoMs !== b.tempoMs) return a.tempoMs - b.tempoMs;
+    return String(a.ts) < String(b.ts) ? -1 : (String(a.ts) > String(b.ts) ? 1 : 0);
+  }
   if (a.puzzle && b.puzzle) {
     if (a.completato !== b.completato) return a.completato ? -1 : 1;
     if (a.stella !== b.stella) return a.stella ? -1 : 1;
@@ -284,11 +344,15 @@ function _confrontaPuntata_(a, b) {
 /** Legge una riga della scheda Risultati in un oggetto comodo. */
 function _leggiRiga_(row) {
   var puzzle = row[16] !== "" && row[16] !== undefined;
+  /* Crittogramma: non è un puzzle, ma la colonna Stella contiene il NUMERO di stelline. */
+  var crit = !puzzle && row[20] !== "" && row[20] !== undefined && row[20] !== null;
   var parole = puzzle ? 0 : ((row[11] !== "" && row[11] !== undefined) ? Number(row[11]) : Number(row[5] || 0));
   return {
     puzzle: puzzle,
+    crit: crit,
+    stelle: crit ? Number(row[20] || 0) : 0,
     pezzi: puzzle ? Number(row[16] || 0) : 0,
-    completato: puzzle && String(row[17] || "") === "sì",
+    completato: (puzzle || crit) && String(row[17] || "") === "sì",
     tempoEffMs: puzzle ? Number(row[18] || row[7] || 0) : Number(row[7] || 0),
     immagine: puzzle ? row[19] : "",
     stella: puzzle && String(row[20] || "") === "sì",
@@ -333,7 +397,8 @@ function aggiornaClassifica() {
     x.parole += r.parole;
     x.superati += r.superato ? 1 : 0;
     x.giochi += 1;
-    x.tempoMs += r.puzzle ? r.tempoEffMs : r.tempoMs;
+    /* Il Crittogramma non somma tempo: il suo «tempo» è un momento del calendario, non una durata di gioco. */
+    x.tempoMs += r.puzzle ? r.tempoEffMs : (r.crit ? 0 : r.tempoMs);
     x.aiuti += r.aiuti;
     x.punti += r.punti;
     x.ts = r.ts;
@@ -360,15 +425,15 @@ function aggiornaClassifica() {
       righeGiochi.push([
         id, i + 1, r.nome,
         r.puzzle ? "" : r.parole,
-        r.puzzle ? "" : (r.superato ? "sì" : "no"),
+        r.puzzle || r.crit ? "" : (r.superato ? "sì" : "no"),
         r.puzzle ? _formatMs_(r.tempoMs) : (r.tempoFmt || _formatMs_(r.tempoMs)),
         r.puzzle ? "" : r.set,
         r.aiuti, r.ts,
         r.puzzle ? r.pezzi : "",
-        r.puzzle ? (r.completato ? "sì" : "no") : "",
+        r.puzzle || r.crit ? (r.completato ? "sì" : "no") : "",
         r.puzzle ? _formatMs_(r.tempoEffMs) : "",
         r.puzzle ? r.immagine : "",
-        r.puzzle ? (r.stella ? "sì" : "no") : ""
+        r.puzzle ? (r.stella ? "sì" : "no") : (r.crit ? r.stelle : "")
       ]);
     });
   });
@@ -376,6 +441,9 @@ function aggiornaClassifica() {
     destGiochi.getRange(2, 1, destGiochi.getLastRow() - 1, INTESTAZIONE_CLASSIFICA_GIOCHI.length).clearContent();
   }
   if (righeGiochi.length) {
+    /* «Momento di conclusione» e tempi restano testo (niente conversioni in data/ora). */
+    var colTempo = destGiochi.getRange(2, 6, righeGiochi.length, 1);
+    if (colTempo.setNumberFormat) colTempo.setNumberFormat("@");
     destGiochi.getRange(2, 1, righeGiochi.length, INTESTAZIONE_CLASSIFICA_GIOCHI.length).setValues(righeGiochi);
   }
 }
