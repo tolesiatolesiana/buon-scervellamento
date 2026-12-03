@@ -452,6 +452,121 @@ button, input {
   margin-top: 8px;
 }
 
+/* —— Nebbia sulle puntate future (tranne la prossima / quella aperta) —— */
+.game-card.is-fogged,
+.pregame-card.is-fogged {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 168px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  user-select: none;
+  pointer-events: none;
+  border-color: rgba(232, 200, 114, 0.2);
+  background:
+    linear-gradient(180deg, rgba(28, 20, 52, 0.92), rgba(16, 10, 32, 0.9));
+  box-shadow: inset 0 0 40px rgba(243, 224, 166, 0.08), var(--shadow);
+}
+.pregame-card.is-fogged {
+  pointer-events: auto;
+  min-height: 260px;
+  padding: 36px 22px 28px;
+}
+.fog-layers {
+  position: absolute;
+  inset: -30%;
+  z-index: 0;
+  pointer-events: none;
+}
+.fog-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 55% 42% at 18% 38%, rgba(255, 255, 255, 0.28), transparent 62%),
+    radial-gradient(ellipse 48% 50% at 82% 28%, rgba(243, 224, 166, 0.26), transparent 58%),
+    radial-gradient(ellipse 60% 45% at 48% 88%, rgba(186, 210, 235, 0.22), transparent 62%),
+    radial-gradient(ellipse 40% 35% at 60% 50%, rgba(255, 255, 255, 0.16), transparent 70%);
+  filter: blur(14px);
+  animation: fog-drift 16s ease-in-out infinite alternate;
+  transform-origin: 50% 50%;
+}
+.fog-veil-2 {
+  animation: fog-drift-2 22s ease-in-out infinite alternate;
+  opacity: 0.85;
+  filter: blur(18px);
+  background:
+    radial-gradient(ellipse 50% 40% at 70% 70%, rgba(255, 255, 255, 0.22), transparent 60%),
+    radial-gradient(ellipse 45% 55% at 25% 20%, rgba(232, 200, 114, 0.18), transparent 58%),
+    radial-gradient(ellipse 35% 30% at 40% 60%, rgba(138, 240, 232, 0.1), transparent 70%);
+}
+.fog-sparkles {
+  position: absolute;
+  inset: 18% 12%;
+  background-image:
+    radial-gradient(circle, rgba(243, 224, 166, 0.95) 0 1.2px, transparent 1.6px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.85) 0 1px, transparent 1.4px),
+    radial-gradient(circle, rgba(243, 224, 166, 0.7) 0 1px, transparent 1.5px);
+  background-size: 72px 64px, 54px 80px, 90px 70px;
+  background-position: 8% 20%, 70% 40%, 40% 75%;
+  animation: fog-twinkle 3.6s ease-in-out infinite;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.game-card.is-fogged .fog-date,
+.game-card.is-fogged .fog-label,
+.pregame-card.is-fogged .fog-date,
+.pregame-card.is-fogged .fog-label,
+.pregame-card.is-fogged .pregame-lock,
+.pregame-card.is-fogged .modal-actions {
+  position: relative;
+  z-index: 1;
+}
+.fog-date {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--gold-soft);
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 8px rgba(11, 7, 24, 0.65);
+}
+.fog-label {
+  margin: 6px 0 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.55rem;
+  font-weight: 500;
+  color: var(--text);
+  text-shadow: 0 2px 12px rgba(11, 7, 24, 0.7);
+}
+.pregame-card.is-fogged .pregame-lock {
+  max-width: 28em;
+  margin: 14px auto 0;
+  color: var(--muted);
+}
+.pregame-card.is-fogged .modal-actions { pointer-events: auto; }
+.pregame-card.is-fogged .game-head,
+.pregame-card.is-fogged #btn-back { pointer-events: auto; }
+
+@keyframes fog-drift {
+  from { transform: translate3d(-5%, -3%, 0) scale(1); }
+  to { transform: translate3d(6%, 4%, 0) scale(1.08); }
+}
+@keyframes fog-drift-2 {
+  from { transform: translate3d(4%, 5%, 0) scale(1.05); }
+  to { transform: translate3d(-6%, -4%, 0) scale(1); }
+}
+@keyframes fog-twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fog-veil, .fog-veil-2, .fog-sparkles { animation: none; }
+}
+
 /* —— Game view —— */
 .game-view { padding-bottom: 40px; }
 .game-head {

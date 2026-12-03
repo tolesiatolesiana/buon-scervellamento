@@ -178,6 +178,26 @@ async function testLogic() {
   expect("Memory aperto nel suo intervallo", Core.getGameStatus(memory, ms("2026-12-25T10:00:00+01:00")) === "open");
   expect("Memory chiuso dopo il 27 dic alle 23:00", Core.getGameStatus(memory, ms("2026-12-27T23:00:00+01:00")) === "closed");
 
+  /* Nebbia: copre le puntate future tranne quella aperta o, se nessuna è aperta, la prossima. */
+  const fogAt = function (when) {
+    return games.map(function (g) {
+      return { id: g.id, fog: Core.isFogged(g, when, { games: games }), status: Core.getGameStatus(g, when) };
+    });
+  };
+  const fogIds = function (when) {
+    return fogAt(when).filter(function (x) { return x.fog; }).map(function (x) { return x.id; });
+  };
+  const eve3 = ms("2026-12-03T19:00:00+01:00");
+  const mid3 = ms("2026-12-03T20:10:00+01:00");
+  const day4 = ms("2026-12-04T12:00:00+01:00");
+  expect("formatOpenDay senza orario", Core.formatOpenDay(bonus3) === "gio 3 dic" && Core.formatOpenDay(normale56) === "sab 5 dic");
+  expect("19:00 del 3 dic: la prossima è il bonus di stasera", Core.nextUpcomingGame(games, eve3) && Core.nextUpcomingGame(games, eve3).id === "2026-12-03-bonus");
+  expect("19:00 del 3 dic: stasera visibile, le altre 9 sotto nebbia", !Core.isFogged(bonus3, eve3, { games: games }) && fogIds(eve3).length === 9 && fogIds(eve3)[0] === "2026-12-05-normale" && fogIds(eve3).indexOf("2026-12-03-bonus") === -1);
+  expect("20:10 del 3 dic: la puntata aperta resta visibile, le future sotto nebbia", Core.getGameStatus(bonus3, mid3) === "open" && !Core.isFogged(bonus3, mid3, { games: games }) && fogIds(mid3).length === 9 && Core.nextUpcomingGame(games, mid3).id === "2026-12-05-normale");
+  expect("4 dic: il 3 è chiuso e visibile, il 5 (prossimo) visibile, i successivi sotto nebbia", Core.getGameStatus(bonus3, day4) === "closed" && !Core.isFogged(bonus3, day4, { games: games }) && !Core.isFogged(normale56, day4, { games: games }) && Core.isFogged(byId("2026-12-09-bonus"), day4, { games: games }) && fogIds(day4).length === 8);
+  expect("in anteprima nessuna nebbia", games.every(function (g) { return Core.isFogged(g, eve3, { preview: true, games: games }) === false; }));
+  expect("30 nov: visibile solo la prima puntata, le altre sotto nebbia", !Core.isFogged(bonus3, beforeAll, { games: games }) && fogIds(beforeAll).length === 9);
+
   /* Timer pause / resume / persistenza */
   const t = new Core.TimerEngine();
   t.start();
@@ -1217,7 +1237,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v16", /CACHE_NAME = "scervellamento-v16"/.test(sw));
+  expect("cache del service worker = scervellamento-v17", /CACHE_NAME = "scervellamento-v17"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1306,7 +1326,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v16) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v17) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1371,9 +1391,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v16 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v17 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v16 network-first. */
+     arriva già sul SW v17 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1391,14 +1411,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v16") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v17") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v16 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v17 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1413,7 +1433,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v16 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v16") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v17 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v17") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -2232,36 +2252,53 @@ async function testChrome() {
         return { ctx: ctx, page: page, errors: errors };
       }
 
-      /* 1. Home senza anteprima: tutti i giochi futuri sono bloccati */
+      /* 1. Home senza anteprima: la prossima puntata si vede, le successive sono sotto nebbia */
       {
-        const t = await newFreshPage();
+        const t = await newFreshPage({ freezeIso: "2026-12-03T19:00:00+01:00" });
         const page = t.page;
         await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
         await page.waitForSelector("h1", { timeout: 8000 });
         await sleep(400);
         const home = await page.evaluate(function () {
           const cards = Array.from(document.querySelectorAll("article.game-card"));
+          const fogged = cards.filter(function (c) { return c.classList.contains("is-fogged"); });
+          const visible = cards.filter(function (c) { return !c.classList.contains("is-fogged"); });
+          const fogText = fogged.map(function (c) { return c.innerText; }).join(" | ");
+          const leak = /Impiccato|Puzzle|Dadi|Crittogramma|Emoji-rebus|Cruciverba|Memory|Caccia all.OST|Sala d.attesa|San Silvestro|BONUS|NORMALE|20:00|16:00|giullare|fotogramma|Che canzone/i;
           return {
             n: cards.length,
             locked: cards.filter(function (c) { return c.classList.contains("is-locked"); }).length,
+            fogged: fogged.length,
+            visibleN: visible.length,
+            visibleId: visible[0] && visible[0].getAttribute("data-id"),
+            visibleText: visible.map(function (c) { return c.innerText.replace(/\s+/g, " "); }).join(" || "),
             openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length,
-            closedBtns: document.body.innerText,
             preview: document.getElementById("preview-banner") && !document.getElementById("preview-banner").classList.contains("hidden"),
             unlock: /Si sblocca tra/.test(document.body.innerText),
-            disabled: Array.from(document.querySelectorAll("article.game-card .btn[disabled]")).filter(function (b) { return /Ancora chiuso/.test(b.textContent); }).length
+            disabled: Array.from(document.querySelectorAll("article.game-card .btn[disabled]")).filter(function (b) { return /Ancora chiuso/.test(b.textContent); }).length,
+            fogHasDate: fogged.every(function (c) { return /dic/i.test(c.innerText) && /Sorpresa/.test(c.innerText); }),
+            fogLeak: leak.test(fogText),
+            fogAria: fogged.map(function (c) { return c.getAttribute("aria-label") || ""; }).join(" | "),
+            fogAriaLeak: fogged.some(function (c) { return leak.test(c.getAttribute("aria-label") || ""); })
           };
         });
-        expect(name + ": home senza anteprima — tutte le card sono bloccate, nessun pulsante di apertura", home.n === 10 && home.locked === 10 && home.openBtns === 0 && home.disabled === 10 && home.unlock && !home.preview, JSON.stringify(home));
-        if (shots.home) {
-          await page.screenshot({ path: shots.home, fullPage: true });
-          ok(name + ": anteprima home con giochi bloccati", shots.home);
+        expect(name + ": home senza anteprima — visibile solo stasera (3 dic), 9 sotto nebbia, nessun pulsante di apertura",
+          home.n === 10 && home.locked === 10 && home.fogged === 9 && home.visibleN === 1 && home.visibleId === "2026-12-03-bonus" && /Impiccato/.test(home.visibleText) && home.openBtns === 0 && home.disabled === 1 && home.unlock && !home.preview && home.fogHasDate && !home.fogLeak && !home.fogAriaLeak,
+          JSON.stringify(home).slice(0, 800));
+        if (shots.home || shots.nebbia) {
+          const shotPath = shots.nebbia || shots.home;
+          await page.screenshot({ path: shotPath, fullPage: true });
+          ok(name + ": anteprima home con nebbia sulle puntate future", shotPath);
+          if (shots.home && shots.nebbia && shots.home !== shots.nebbia) {
+            await page.screenshot({ path: shots.home, fullPage: true });
+          }
         }
         await t.ctx.close();
       }
 
-      /* 2. ?preview=1 non sblocca */
+      /* 2. ?preview=1 non sblocca (e la nebbia resta sulle future) */
       {
-        const t = await newFreshPage();
+        const t = await newFreshPage({ freezeIso: "2026-12-03T19:00:00+01:00" });
         const page = t.page;
         await page.goto(url + "?preview=1", { waitUntil: "networkidle", timeout: 20000 });
         await page.waitForSelector("h1", { timeout: 8000 });
@@ -2269,17 +2306,18 @@ async function testChrome() {
           const cards = Array.from(document.querySelectorAll("article.game-card"));
           return {
             locked: cards.filter(function (c) { return c.classList.contains("is-locked"); }).length,
+            fogged: cards.filter(function (c) { return c.classList.contains("is-fogged"); }).length,
             preview: document.getElementById("preview-banner") && !document.getElementById("preview-banner").classList.contains("hidden"),
             openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length
           };
         });
-        expect(name + ": ?preview=1 non sblocca i giochi futuri", info.locked === 10 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
+        expect(name + ": ?preview=1 non sblocca i giochi futuri (nebbia sulle 9 successive)", info.locked === 10 && info.fogged === 9 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
         await t.ctx.close();
       }
 
-      /* 3. URL diretto di un gioco futuro resta bloccato */
+      /* 3. URL diretto della PROSSIMA puntata (non coperta) resta bloccato ma visibile */
       {
-        const t = await newFreshPage();
+        const t = await newFreshPage({ freezeIso: "2026-12-03T19:00:00+01:00" });
         const page = t.page;
         await page.goto(url + "#/gioco/2026-12-03-bonus", { waitUntil: "networkidle", timeout: 20000 });
         await page.waitForSelector(".pregame-card.is-locked", { timeout: 8000 });
@@ -2294,7 +2332,79 @@ async function testChrome() {
             badge: (document.querySelector(".badge-type, .badge-bonus") || {}).textContent
           };
         });
-        expect(name + ": URL diretto #/gioco/2026-12-03-bonus resta bloccato (niente Inizia, niente timer)", locked.lockedCard && !locked.inizia && !locked.timer && !locked.scene && /Ancora chiuso|si sblocca|Si sblocca/i.test(locked.text) && locked.badge === "BONUS", JSON.stringify({ badge: locked.badge, text: locked.text.slice(0, 400) }));
+        expect(name + ": URL diretto #/gioco/2026-12-03-bonus resta bloccato (niente Inizia, niente timer)", locked.lockedCard && !locked.inizia && !locked.timer && !locked.scene && /Ancora chiuso|si sblocca|Si sblocca/i.test(locked.text) && locked.badge === "BONUS" && /Impiccato/.test(locked.text), JSON.stringify({ badge: locked.badge, text: locked.text.slice(0, 400) }));
+        await t.ctx.close();
+      }
+
+      /* 3b. URL diretto di una puntata sotto nebbia non svela il titolo */
+      {
+        const t = await newFreshPage({ freezeIso: "2026-12-03T19:00:00+01:00" });
+        const page = t.page;
+        await page.goto(url + "#/gioco/2026-12-16-bonus", { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector(".pregame-card.is-fogged, .game-card.is-fogged, .fog-label", { timeout: 8000 });
+        await sleep(200);
+        const fog = await page.evaluate(function () {
+          const card = document.querySelector(".pregame-card.is-fogged");
+          const text = document.body.innerText;
+          return {
+            fogCard: !!card,
+            inizia: !!document.getElementById("btn-inizia"),
+            timer: !!document.getElementById("timer-readout"),
+            sorpresa: /Sorpresa/.test(text),
+            day: /mer 16 dic/.test(text),
+            leak: /Emoji-rebus|Che canzone|BONUS|20:00|musica/i.test(text) || /Emoji-rebus|Che canzone/.test((card && card.getAttribute("aria-label")) || ""),
+            aria: card ? (card.getAttribute("aria-label") || "") : ""
+          };
+        });
+        expect(name + ": URL diretto di una puntata coperta mostra solo data e Sorpresa, senza titolo",
+          fog.fogCard && !fog.inizia && !fog.timer && fog.sorpresa && fog.day && !fog.leak,
+          JSON.stringify(fog));
+        await t.ctx.close();
+      }
+
+      /* 3c. Con il codice di anteprima la nebbia sparisce e si vedono tutti i titoli */
+      {
+        const t = await newFreshPage({ freezeIso: "2026-12-03T19:00:00+01:00" });
+        const page = t.page;
+        await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector("article.game-card", { timeout: 8000 });
+        const prev = await page.evaluate(function () {
+          const cards = Array.from(document.querySelectorAll("article.game-card"));
+          const text = cards.map(function (c) { return c.innerText; }).join("\n");
+          return {
+            fogged: cards.filter(function (c) { return c.classList.contains("is-fogged"); }).length,
+            openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length,
+            titles: /Impiccato/.test(text) && /Puzzle/.test(text) && /Dadi K-pop/.test(text) && /Crittogramma/.test(text) && /Emoji-rebus/.test(text) && /Memory/.test(text),
+            preview: document.getElementById("preview-banner") && !document.getElementById("preview-banner").classList.contains("hidden")
+          };
+        });
+        expect(name + ": anteprima scervella26 — nessuna nebbia, tutti i titoli visibili e apribili",
+          prev.fogged === 0 && prev.openBtns === 10 && prev.titles && prev.preview, JSON.stringify(prev));
+        await t.ctx.close();
+      }
+
+      /* 3d. Durante la puntata aperta di stasera: quella si vede, le future restano coperte */
+      {
+        const t = await newFreshPage({ freezeIso: "2026-12-03T20:10:00+01:00" });
+        const page = t.page;
+        await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+        await page.waitForSelector("article.game-card", { timeout: 8000 });
+        const openNow = await page.evaluate(function () {
+          const cards = Array.from(document.querySelectorAll("article.game-card"));
+          const tonight = document.querySelector('article.game-card[data-id="2026-12-03-bonus"]');
+          const fogged = cards.filter(function (c) { return c.classList.contains("is-fogged"); });
+          const fogText = fogged.map(function (c) { return c.innerText + " " + (c.getAttribute("aria-label") || ""); }).join(" ");
+          return {
+            tonightFog: !!(tonight && tonight.classList.contains("is-fogged")),
+            tonightTitle: !!(tonight && /Impiccato/.test(tonight.innerText)),
+            tonightOpen: !!(tonight && tonight.querySelector("[data-open]")),
+            fogged: fogged.length,
+            leak: /Puzzle|Dadi|Crittogramma|Emoji-rebus|Cruciverba|Memory|Caccia all.OST/i.test(fogText)
+          };
+        });
+        expect(name + ": alle 20:10 del 3 dic l'Impiccato è aperto e visibile, 9 puntate sotto nebbia",
+          !openNow.tonightFog && openNow.tonightTitle && openNow.tonightOpen && openNow.fogged === 9 && !openNow.leak,
+          JSON.stringify(openNow));
         await t.ctx.close();
       }
 
@@ -2504,11 +2614,12 @@ async function testChrome() {
         390, 844,
         {
           home: path.join(ANTEPRIME, "home_bloccati_mobile.png"),
+          nebbia: path.join(ANTEPRIME, "nebbia_calendario_mobile.png"),
           pregame: path.join(ANTEPRIME, "pregioco_mobile.png"),
           libera: path.join(ANTEPRIME, "libera_mobile.png")
         }
       );
-      await runAccessRules("Accesso desktop 1280×800", 1280, 800, {});
+      await runAccessRules("Accesso desktop 1280×800", 1280, 800, { nebbia: path.join(ANTEPRIME, "nebbia_calendario_desktop.png") });
     }
 
     /* ——— Dadi K-pop ——— */

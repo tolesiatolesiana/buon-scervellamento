@@ -6,7 +6,7 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
 
 ## Cosa c'è già pronto
 
-- Home con il calendario reale di dicembre: ogni puntata ha apertura e chiusura esatte, etichetta **Bonus** (veloce, 2 ore) o **Normale** (impegnativo, più giorni), countdown all'apertura o alla chiusura, e «Puntata conclusa» dopo la scadenza.
+- Home con il calendario reale di dicembre: ogni puntata ha apertura e chiusura esatte, etichetta **Bonus** (veloce, 2 ore) o **Normale** (impegnativo, più giorni), countdown all'apertura o alla chiusura, e «Puntata conclusa» dopo la scadenza. Le puntate future, tranne quella aperta o la prossima in arrivo, restano coperte da una nebbia («Sorpresa…») e mostrano solo la data; con `?preview=scervella26` si vede tutto.
 - Quattro giochi giocabili:
   - **Memory · Icone d'Asia** (normale) — 6 coppie, mosse, tempo netto.
   - **Impiccato · Il giullare e la forca** (bonus, 3 dic) — 5 nomi, tastiera italiana, aiuto a ricarica.

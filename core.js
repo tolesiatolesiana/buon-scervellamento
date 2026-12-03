@@ -59,6 +59,40 @@
     return "open";
   }
 
+  /**
+   * La prossima puntata che deve ancora aprire (opensAt > now), o null.
+   */
+  function nextUpcomingGame(games, nowMs) {
+    var now = nowMs == null ? Date.now() : nowMs;
+    var upcoming = (games || []).filter(function (g) {
+      var opens = parseMs(g && g.opensAt);
+      return Number.isFinite(opens) && opens > now;
+    }).sort(function (a, b) {
+      return parseMs(a.opensAt) - parseMs(b.opensAt);
+    });
+    return upcoming[0] || null;
+  }
+
+  /**
+   * True se in calendario la puntata va coperta dalla nebbia.
+   * In anteprima mai. Puntate aperte o già chiuse: mai.
+   * Se c'è una puntata aperta, tutte le future sono coperte.
+   * Se non c'è niente di aperto, la prima in arrivo resta visibile; le successive no.
+   */
+  function isFogged(game, nowMs, options) {
+    if (!game) return false;
+    if (options && options.preview) return false;
+    var now = nowMs == null ? Date.now() : nowMs;
+    var status = getGameStatus(game, now);
+    if (status === "open" || status === "closed" || status === "preview") return false;
+    var games = (options && options.games) || [];
+    var hasOpen = games.some(function (g) { return getGameStatus(g, now) === "open"; });
+    if (hasOpen) return true;
+    var next = nextUpcomingGame(games, now);
+    if (!next) return true;
+    return game.id !== next.id;
+  }
+
   /** True solo durante la finestra ufficiale: opensAt inclusa, closesAt esclusa. */
   function isInOfficialWindow(game, nowMs) {
     var now = nowMs == null ? Date.now() : nowMs;
@@ -207,6 +241,13 @@
       return formatDay(a) + " · " + formatClock(a) + "–" + formatClock(b);
     }
     return formatDay(a) + " " + formatClock(a) + " → " + formatDay(b) + " " + formatClock(b);
+  }
+
+  /** Solo il giorno di apertura, senza orario: "mer 16 dic". */
+  function formatOpenDay(gameOrOpens) {
+    var opens = gameOrOpens && typeof gameOrOpens === "object" ? gameOrOpens.opensAt : gameOrOpens;
+    var a = romeParts(opens);
+    return a ? formatDay(a) : "—";
   }
 
   function paceLabel(game) {
@@ -649,6 +690,8 @@
     STORAGE_KEYS: STORAGE_KEYS,
     FORMULE: FORMULE,
     getGameStatus: getGameStatus,
+    nextUpcomingGame: nextUpcomingGame,
+    isFogged: isFogged,
     isInOfficialWindow: isInOfficialWindow,
     shouldRecordOfficial: shouldRecordOfficial,
     typeLabel: typeLabel,
@@ -658,6 +701,7 @@
     formatCountdown: formatCountdown,
     formatRome: formatRome,
     formatWindow: formatWindow,
+    formatOpenDay: formatOpenDay,
     formatConclusione: formatConclusione,
     paceLabel: paceLabel,
     computeScore: computeScore,

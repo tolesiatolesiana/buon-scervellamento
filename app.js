@@ -143,6 +143,18 @@
     return (config.games || []).find(function (g) { return g.id === id; }) || null;
   }
 
+  function fogOptions() {
+    return { preview: state.preview, games: config.games || [] };
+  }
+
+  function fogLayersHtml() {
+    return '<div class="fog-layers" aria-hidden="true">' +
+      '<span class="fog-veil"></span>' +
+      '<span class="fog-veil fog-veil-2"></span>' +
+      '<span class="fog-sparkles"></span>' +
+    "</div>";
+  }
+
   /**
    * Sessione salvata del gioco. Una partita di prova (anteprima / modalità libera) non deve
    * mai diventare la partita ufficiale quando la puntata si apre: la scartiamo.
@@ -189,6 +201,16 @@
       var official = officialResult(game.id);
       var session = loadSession(game);
       var inProgress = session && session.engineState && !session.completed;
+      if (Core.isFogged(game, nowMs(), fogOptions())) {
+        var day = Core.formatOpenDay(game);
+        html += '<article class="game-card is-locked is-fogged" data-id="' + escapeHtml(game.id) +
+          '" aria-label="Puntata del ' + escapeHtml(day) + ', sorpresa ancora coperta">';
+        html += fogLayersHtml();
+        html += '<p class="fog-date">' + escapeHtml(day) + "</p>";
+        html += '<p class="fog-label">Sorpresa…</p>';
+        html += "</article>";
+        return;
+      }
       html += '<article class="game-card' +
         (status === "locked" ? " is-locked" : "") +
         (status === "closed" ? " is-closed" : "") +
@@ -356,6 +378,28 @@
     }, extra || {}));
   }
 
+  function renderFoggedLocked(game) {
+    updateFooter(null);
+    var day = Core.formatOpenDay(game);
+    main.innerHTML =
+      '<div class="game-view pregame">' +
+        '<div class="game-head">' +
+          '<button type="button" class="btn btn-ghost" id="btn-back">← Home</button>' +
+        "</div>" +
+        '<div class="board-wrap pregame-card is-locked is-fogged" aria-label="Puntata del ' + escapeHtml(day) + ', sorpresa ancora coperta">' +
+          fogLayersHtml() +
+          '<p class="fog-date">' + escapeHtml(day) + "</p>" +
+          '<h2 class="fog-label">Sorpresa…</h2>' +
+          '<p class="pregame-lock">Questa puntata è ancora coperta. Si scoprirà da sola quando arriverà il suo giorno.</p>' +
+          '<div class="modal-actions" style="justify-content:center;margin-top:16px">' +
+            '<button type="button" class="btn btn-primary" id="btn-back-locked">Torna alla home</button>' +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    $("btn-back").addEventListener("click", goHome);
+    $("btn-back-locked").addEventListener("click", goHome);
+  }
+
   function renderLocked(game) {
     updateFooter(game);
     main.innerHTML =
@@ -472,7 +516,8 @@
     document.body.classList.add("is-playing");
 
     if (status === "locked") {
-      renderLocked(game);
+      if (Core.isFogged(game, nowMs(), fogOptions())) renderFoggedLocked(game);
+      else renderLocked(game);
       return;
     }
     if (intent === "result" && official) {
