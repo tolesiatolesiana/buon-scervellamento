@@ -63,7 +63,9 @@ function loadPlatform() {
     "games/crittogramma.js",
     "games/puzzle.js",
     "games/dadi.js",
-    "games/musica.js"
+    "games/musica.js",
+    "data/bowling_domande.js",
+    "games/bowling.js"
   ];
   for (const f of files) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
@@ -1112,6 +1114,16 @@ function testSheetsScript() {
   expect("riga Risultati dadi: ParoleIndovinate = punti (risposteEsatte), tempo e errori", rDadi.length === 3 && rDadi[0][H.indexOf("ParoleIndovinate")] === 12 && rDadi[1][H.indexOf("ParoleIndovinate")] === 14 && rDadi[0][H.indexOf("TempoMs")] === 100000 && rDadi[0][H.indexOf("Errori")] === 1, JSON.stringify(rDadi[0]));
   const dadiRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
   expect("ClassificaGiochi dadi: più punti, poi tempo netto", dadiRank === "Ely,Fufi,Dida", dadiRank);
+  /* Bowling 22 dic: stessa riga dei dadi (ParoleIndovinate = punti), nessuna modifica a Code.gs */
+  const bbase = { gameId: "2026-12-22-bonus", titoloGioco: "Bowling · Strike d'Asia", tipo: "bonus", totaleDomande: 60, scoringMode: "bowling" };
+  [["Bea", 31, 150000, "2026-12-22T20:30:00+01:00"], ["Gea", 45, 400000, "2026-12-22T20:40:00+01:00"], ["Lea", 31, 120000, "2026-12-22T21:00:00+01:00"]].forEach(function (r) {
+    const res = post(Object.assign({}, bbase, { playerName: r[0], risposteEsatte: r[1], errori: 1, tempoMs: r[2], tempoFormattato: "x", punteggio: r[1] * 10000, timestamp: r[3] }));
+    expect("doPost bowling accetta " + r[0], res.ok === true && res.duplicate === false, JSON.stringify(res));
+  });
+  const lateB = post(Object.assign({}, bbase, { playerName: "TardiB", risposteEsatte: 60, tempoMs: 1000, timestamp: "2026-12-22T21:15:00+01:00" }));
+  expect("doPost bowling rifiuta fuori dalla finestra 20:00–21:15", lateB.rejected === true);
+  const bowlRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-22-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
+  expect("ClassificaGiochi bowling: più punti, poi tempo netto", bowlRank === "Gea,Lea,Bea", bowlRank);
   /* ——— Crittogramma: righe con aggiornamento, classifica per frasi / stelline / momento di conclusione ——— */
   {
     const GC = "2026-12-11-normale";
@@ -1219,7 +1231,7 @@ function testFilesAndSw() {
     "manifest.webmanifest", "sw.js", "README.md",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js",
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js",
     "google-apps-script/Code.gs",
     "assets/mascotte_scervellamento.webp", "assets/mascotte_scervellamento.png",
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
@@ -1237,7 +1249,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v17", /CACHE_NAME = "scervellamento-v17"/.test(sw));
+  expect("cache del service worker = scervellamento-v18", /CACHE_NAME = "scervellamento-v18"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1260,7 +1272,7 @@ function testFilesAndSw() {
   expect("tutti gli ASSETS del SW esistono", missing.length === 0, missing.length ? missing.join(", ") : assets.length + " file");
 
   /* Ogni asset statico "di prodotto" deve essere in cache. Escludiamo test, readme, script, anteprime. */
-  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script"]);
+  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json"]);
   function walk(dir, prefix) {
     fs.readdirSync(dir, { withFileTypes: true }).forEach(function (ent) {
       if (ent.name.startsWith(".")) return;
@@ -1277,7 +1289,7 @@ function testFilesAndSw() {
   const jsFiles = ["core.js", "config.js", "app.js", "sw.js",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js"];
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js"];
   jsFiles.forEach(function (f) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
     try {
@@ -1326,7 +1338,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v17) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v18) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1391,9 +1403,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v17 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v18 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v17 network-first. */
+     arriva già sul SW v18 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1411,14 +1423,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v17") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v18") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v17 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v18 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1433,7 +1445,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v17 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v17") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v18 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v18") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -3327,12 +3339,248 @@ async function testChrome() {
   }
 }
 
+
+/* ——— Bowling · Strike d'Asia (22 dic) ——— */
+function testBowling() {
+  console.log("\n== Bowling · Strike d'Asia ==");
+  const ctx = loadPlatform();
+  const Core = ctx.PiattaformaCore;
+  const config = ctx.PiattaformaConfig;
+  const bw = ctx.GameEngines.bowling;
+  const g = config.games.find(function (x) { return x.id === "2026-12-22-bonus"; });
+  expect("bowling: il 22 dic è il Bowling (bonus 20:00–21:15, scoringMode bowling)", g && g.engine === "bowling" && g.type === "bonus" && g.scoringMode === "bowling" && g.title === "Bowling · Strike d'Asia" && g.opensAt === "2026-12-22T20:00:00+01:00" && g.closesAt === "2026-12-22T21:15:00+01:00");
+  expect("bowling: motore ready, mount e API", bw && bw.ready === true && typeof bw.mount === "function" && typeof bw.simulate === "function");
+  expect("bowling: howto (≥4 punti, parla di strike, 20 punti e conto alla rovescia) e formula", config.howto.bowling.length >= 4 && /STRIKE/.test(config.howto.bowling.join(" ")) && /20 punti/.test(config.howto.bowling.join(" ")) && /conto alla rovescia/.test(config.howto.bowling.join(" ")) && /60/.test(Core.FORMULE.bowling));
+  const bank = ctx.BowlingDomande;
+  const counts = { consolazione: 40, facile: 60, media: 60, difficile: 60, strike: 40 };
+  expect("bowling: banca 40/60/60/60/40 = 260 domande", Object.keys(counts).every(function (t) { return bank.tiers[t].length === counts[t]; }));
+  const all = [].concat.apply([], Object.keys(counts).map(function (t) { return bank.tiers[t]; }));
+  expect("bowling: id unici, 4 opzioni distinte, domanda ≤140 caratteri, opzioni ≤40", new Set(all.map(function (q) { return q.id; })).size === 260 && all.every(function (q) { return q.o.length === 4 && new Set(q.o).size === 4 && q.q.length <= 140 && q.o.every(function (o) { return o.length > 0 && o.length <= 40; }); }));
+  expect("bowling: ogni domanda ha esattamente UNA risposta giusta (impronta) e nessuna risposta in chiaro", all.every(function (q) { return [0, 1, 2, 3].filter(function (i) { return bw.isCorrect(q, i); }).length === 1 && q.ok === undefined && q.risposta === undefined; }));
+  expect("bowling: il file pubblico non contiene la chiave «ok» né le fonti", !/"ok"\s*:/.test(fs.readFileSync(path.join(ROOT, "data/bowling_domande.js"), "utf8")) && !/wikipedia/i.test(fs.readFileSync(path.join(ROOT, "data/bowling_domande.js"), "utf8")));
+  expect("bowling: .gitignore esclude il file con le risposte in chiaro", /bowling_domande\.json/.test(fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8")));
+  const plain = path.join(ROOT, "data/bowling_domande.json");
+  if (fs.existsSync(plain)) {
+    const pj = JSON.parse(fs.readFileSync(plain, "utf8"));
+    const same = Object.keys(counts).every(function (t) { return pj[t].length === bank.tiers[t].length && pj[t].every(function (q, i) { const b = bank.tiers[t][i]; return b.id === q.id && b.q === q.q && bw.isCorrect(b, q.ok); }); });
+    expect("bowling: file in chiaro e file pubblico coincidono (la risposta giusta è quella dichiarata)", same);
+    const pos = [0, 0, 0, 0];
+    all.forEach(function (q) { const o = pj[q.id[0] === "c" ? "consolazione" : q.id[0] === "f" ? "facile" : q.id[0] === "m" ? "media" : q.id[0] === "d" ? "difficile" : "strike"].find(function (z) { return z.id === q.id; }); pos[o.ok]++; });
+    expect("bowling: la risposta giusta non è sempre nella stessa posizione", pos.every(function (n) { return n >= 30; }), pos.join("/"));
+  } else ok("bowling: file in chiaro non presente (ok, solo in locale)");
+
+  /* livelli e punti */
+  expect("bowling: 0 → consolazione (1 pt), 1–3 facile, 4–6 media, 7–9 difficile (pt = birilli), 10 strike (20 pt)", [[0, "consolazione", 1], [1, "facile", 1], [3, "facile", 3], [4, "media", 4], [6, "media", 6], [7, "difficile", 7], [9, "difficile", 9], [10, "strike", 20]].every(function (r) { return bw.tierForPins(r[0]) === r[1] && bw.pointsForPins(r[0]) === r[2]; }));
+  expect("bowling: massimo teorico 60 punti (3 strike)", bw.MAX_POINTS === 60 && g.data.throws === 3 && g.data.limits.strike === 20 && g.data.limits.facile === 15);
+
+  /* fisica */
+  const a0 = bw.simulate({ angle: 0.03, power: 0.7, seed: 12345 });
+  const a1 = bw.simulate({ angle: 0.03, power: 0.7, seed: 12345 });
+  expect("bowling: la simulazione è deterministica (stessi parametri → stessi birilli e fotogrammi)", a0.pins === a1.pins && a0.frames.length === a1.frames.length && JSON.stringify(a0.frames[a0.frames.length >> 1]) === JSON.stringify(a1.frames[a1.frames.length >> 1]));
+  const dist = new Array(11).fill(0);
+  let gutters = 0;
+  for (let i = 0; i < 1500; i++) {
+    const ang = (Math.sin(i * 12.9898) * 0.5) * 0.12;
+    const r = bw.simulate({ angle: ang, power: 0.55 + (i % 10) / 25, seed: 1000 + i * 7919 });
+    dist[r.pins]++;
+    if (r.gutter) gutters++;
+  }
+  expect("bowling: con mira decente escono tutti i risultati 0–10, strike tra 3% e 30%", dist.every(function (n) { return n > 0; }) && dist[10] / 1500 > 0.03 && dist[10] / 1500 < 0.3, dist.join(","));
+  const gut = bw.simulate({ angle: 0.37, power: 0.9, seed: 5 });
+  expect("bowling: tirando di lato la palla va nel canale (0 birilli)", gut.pins === 0 && gut.gutter === true);
+  const weak = bw.simulate({ angle: 0, power: 0.02, seed: 9 });
+  expect("bowling: tiro debolissimo finisce comunque (nessun blocco) e non è strike", weak.frames.length > 10 && weak.frames.length < 1000 && weak.pins < 10);
+  expect("bowling: 10 birilli in triangolo (4 file)", bw.layoutPins().length === 10 && new Set(bw.layoutPins().map(function (p) { return p.y; })).size === 4);
+
+  /* slot e mazzetti */
+  const names = [];
+  for (let i = 0; i < 30; i++) names.push("Giocatrice" + i);
+  const slotsHash = names.map(function (n) { return bw.assignSlot(n, g.data); });
+  expect("bowling: assignSlot deterministico, normalizza il nickname (maiuscole/spazi)", bw.assignSlot(" Tolesia  Tolesiana ", g.data) === bw.assignSlot("tolesia tolesiana", g.data) && bw.assignSlot("Anna", g.data) >= 0 && bw.assignSlot("Anna", g.data) < 30);
+  const roster = {};
+  names.forEach(function (n, i) { roster[String(Core.hashString(Core.normalizeNickname(n)))] = i; });
+  const dRoster = Object.assign({}, g.data, { slotRoster: roster });
+  expect("bowling: con l'elenco (roster) ogni giocatrice ha uno slot diverso", new Set(names.map(function (n) { return bw.assignSlot(n, dRoster); })).size === 30);
+  const dOv = Object.assign({}, g.data, { slotRoster: roster, slotOverrides: { "Giocatrice3": 30 } });
+  expect("bowling: slotOverrides ha la precedenza (numero 1–30)", bw.assignSlot("Giocatrice3", dOv) === 29);
+  const dPartial = Object.assign({}, g.data, { slotRoster: (function () { const o = {}; names.slice(0, 20).forEach(function (n, i) { o[String(Core.hashString(Core.normalizeNickname(n)))] = i; }); return o; })() });
+  const lateSlots = ["Nuova1", "Nuova2", "Nuova3"].map(function (n) { return bw.assignSlot(n, dPartial); });
+  expect("bowling: una nuova giocatrice finisce in uno slot libero (20–29), mai in uno già dell'elenco", lateSlots.every(function (s) { return s >= 20 && s <= 29; }), lateSlots.join(","));
+  /* mazzetti disgiunti */
+  let overlap = 0;
+  const seen = {};
+  for (let s = 0; s < 30; s++) {
+    ["consolazione", "facile", "media", "difficile", "strike"].forEach(function (t) {
+      bw.deckFor(bank, s, t).forEach(function (q) { if (seen[q.id]) overlap++; seen[q.id] = s; });
+    });
+  }
+  expect("bowling: i 30 mazzetti (8 domande ciascuno) non hanno nemmeno una domanda in comune", overlap === 0 && Object.keys(seen).length === 240, overlap + " sovrapposte, " + Object.keys(seen).length + " usate");
+  expect("bowling: ogni mazzetto = 1 consolazione + 2 facili + 2 medie + 2 difficili + 1 strike", [0, 13, 29].every(function (s) { return bw.deckFor(bank, s, "consolazione").length === 1 && bw.deckFor(bank, s, "facile").length === 2 && bw.deckFor(bank, s, "media").length === 2 && bw.deckFor(bank, s, "difficile").length === 2 && bw.deckFor(bank, s, "strike").length === 1; }));
+
+  /* partite complete: 30 giocatrici, scenari estremi, nessuna domanda condivisa */
+  const scen = [[0, 0, 0], [10, 10, 10], [5, 5, 5], [8, 8, 8], [2, 2, 2], [1, 0, 10], [9, 9, 9], [0, 10, 0]];
+  const perPlayer = [];
+  let sharedQ = 0, anyBad = "";
+  const owner = {};
+  names.forEach(function (n, i) {
+    const st = bw.createState(dRoster, { playerName: n });
+    const pins = scen[i % scen.length];
+    const asked = [];
+    for (let k = 0; k < 3; k++) {
+      bw.registerThrow(st, { angle: 0, power: 0.7, seed: k + 1 }, pins[k]);
+      const q = bw.showQuestion(st, bank, 1000 * k);
+      if (!q) { anyBad = "nessuna domanda " + n; break; }
+      asked.push(q.id);
+      if (owner[q.id] != null && owner[q.id] !== i) sharedQ++;
+      owner[q.id] = i;
+      const right = [0, 1, 2, 3].filter(function (x) { return bw.isCorrect(q, x); })[0];
+      const res = bw.answerQuestion(st, bank, right, 1000 * k + 3000, 3);
+      if (!res.ok || res.got !== bw.pointsForPins(pins[k])) anyBad = "punti " + n + " " + pins[k];
+      if (k < 2) bw.goNext(st, 3);
+    }
+    if (new Set(asked).size !== 3) anyBad = "domande ripetute " + n;
+    perPlayer.push({ st: st, pins: pins });
+  });
+  expect("bowling: 30 giocatrici × 3 tiri (da tutti 0 a tre strike): domande tutte diverse tra loro e per ognuna", sharedQ === 0 && anyBad === "", "condivise=" + sharedQ + " " + anyBad);
+  const perfect = perPlayer[1];
+  expect("bowling: tre strike giusti = 60 punti, partita completa", perfect.st.points === 60 && perfect.st.complete === true && bw.scoreFromState(perfect.st, g.data, 60000).risposteEsatte === 60);
+  const allGutter = perPlayer[0];
+  expect("bowling: tre canali con risposta giusta = 3 punti (consolazione 1 pt ciascuno)", allGutter.st.points === 3);
+  /* risposta sbagliata e timeout */
+  const st2 = bw.createState(g.data, { playerName: "Prova" });
+  bw.registerThrow(st2, { angle: 0, power: 0.7, seed: 1 }, 7);
+  const q2 = bw.showQuestion(st2, bank, 0);
+  const wrongIdx = [0, 1, 2, 3].filter(function (x) { return !bw.isCorrect(q2, x); })[0];
+  const r2 = bw.answerQuestion(st2, bank, wrongIdx, 4000, 3);
+  expect("bowling: risposta sbagliata = 0 punti", r2.ok === false && r2.got === 0 && st2.points === 0);
+  bw.goNext(st2, 3);
+  bw.registerThrow(st2, { angle: 0, power: 0.7, seed: 2 }, 10);
+  bw.showQuestion(st2, bank, 10000);
+  const r3 = bw.answerQuestion(st2, bank, -1, 30000, 3);
+  expect("bowling: tempo scaduto = 0 punti (anche per uno strike)", r3.timeout === true && r3.got === 0 && st2.points === 0 && st2.throws[1].usedMs === 20000);
+  expect("bowling: non si risponde due volte alla stessa domanda", bw.answerQuestion(st2, bank, 0, 31000, 3) === null);
+  const saved = JSON.parse(JSON.stringify(st2));
+  expect("bowling: lo stato sopravvive a salvataggio/ripristino JSON", bw.validState(saved) && saved.throws[1].qid === st2.throws[1].qid && !bw.validState({ engine: "memory" }));
+  const sc = bw.scoreFromState(perfect.st, g.data, 95000);
+  expect("bowling: risultato — risposteEsatte = punti, totale 60, scoringMode bowling, punteggio = punti×10000 + (9999 − sec)", sc.scoringMode === "bowling" && sc.totaleDomande === 60 && sc.punteggio === 600000 + 9999 - 95 && sc.birilli.join() === "10,10,10" && sc.strike === 3);
+  const mk = function (pts, ms, ts, nm) { return { playerName: nm, gameId: g.id, risposteEsatte: pts, tempoMs: ms, timestamp: ts, punteggio: Core.computeScore({ scoringMode: "bowling", elapsedMs: ms, risposteEsatte: pts }).punteggio }; };
+  const rows = Core.compareRanking ? [mk(30, 100000, 3, "B"), mk(41, 200000, 1, "A"), mk(30, 90000, 2, "C"), mk(12, 20000, 4, "D")] : null;
+  if (rows) {
+    rows.sort(Core.compareRanking);
+    expect("bowling: classifica = più punti, a parità tempo netto, poi invio", rows.map(function (r) { return r.playerName; }).join("") === "ACBD", rows.map(function (r) { return r.playerName; }).join(""));
+  }
+  expect("bowling: più punti battono più velocità", Core.computeScore({ scoringMode: "bowling", elapsedMs: 900000, risposteEsatte: 13 }).punteggio > Core.computeScore({ scoringMode: "bowling", elapsedMs: 5000, risposteEsatte: 12 }).punteggio);
+}
+
+async function testBowlingBrowser() {
+  console.log("\n== Bowling nel browser (mobile 390×844 e desktop 1280×800) ==");
+  const require = createRequire(import.meta.url);
+  let playwright;
+  for (const c of ["/usr/local/lib/pnpm/5/.pnpm/playwright-core@1.59.1/node_modules/playwright-core", "playwright-core", "playwright"]) {
+    try { playwright = require(c); break; } catch (e) {}
+  }
+  if (!playwright || !playwright.chromium) { fail("bowling browser: playwright disponibile", "modulo non trovato"); return; }
+  fs.mkdirSync(ANTEPRIME, { recursive: true });
+  const { server, url } = await startServer();
+  let browser;
+  try {
+    browser = await playwright.chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+    async function run(name, w, h, touch) {
+      const errors = [];
+      const bctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch, isMobile: !!touch });
+      const page = await bctx.newPage();
+      page.on("pageerror", function (e) { errors.push("pageerror: " + e.message); });
+      page.on("console", function (m) { if (m.type() === "error") errors.push("console.error: " + m.text()); });
+      await page.addInitScript(function () { localStorage.setItem("scervellamento_player_name", "Francesca"); });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("h1");
+      const opened = await page.evaluate(function () {
+        const c = Array.from(document.querySelectorAll("article.game-card")).find(function (x) { return /Bowling/.test(x.textContent); });
+        const b = c && c.querySelector("[data-open]");
+        if (b) { b.click(); return true; }
+        return false;
+      });
+      expect(name + ": ?preview=scervella26 mostra e apre il Bowling del 22 dic", opened === true);
+      await page.waitForSelector("#btn-inizia");
+      const pre = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": schermata iniziale con regole in italiano (trascina, strike, conto alla rovescia)", /Bowling · Strike d'Asia/.test(pre) && /STRIKE/.test(pre) && /conto alla rovescia/.test(pre) && /mar 22 dic/.test(pre));
+      await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-1-regole.png"), fullPage: true });
+      await page.click("#btn-inizia");
+      await page.waitForSelector("#bw-canvas");
+      await sleep(250);
+      const geo = await page.evaluate(function () { const c = document.getElementById("bw-canvas").getBoundingClientRect(); return { w: c.width, h: c.height, sw: document.documentElement.scrollWidth, iw: window.innerWidth }; });
+      expect(name + ": corsia visibile e nessun overflow orizzontale", geo.w >= 240 && geo.h > geo.w && geo.sw <= geo.iw + 1, JSON.stringify(geo));
+      await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-2-corsia.png"), fullPage: true });
+      /* un tocco senza trascinare non lancia */
+      const box0 = await page.locator("#bw-canvas").boundingBox();
+      await page.mouse.click(box0.x + box0.width / 2, box0.y + box0.height * 0.7);
+      await sleep(200);
+      expect(name + ": un semplice tocco non fa partire il tiro", (await page.locator("#bw-banner").count()) === 1 && await page.locator("#bw-banner").isHidden());
+      const seenQ = [];
+      for (let t = 0; t < 3; t++) {
+        const box = await page.locator("#bw-canvas").boundingBox();
+        const sx = box.x + box.width * 0.5, sy = box.y + box.height * 0.7;
+        await page.mouse.move(sx, sy);
+        await page.mouse.down();
+        await page.mouse.move(sx + 6, sy + box.height * 0.12, { steps: 4 });
+        await page.mouse.move(sx + 6, sy + box.height * 0.26, { steps: 4 });
+        if (t === 0) await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-3-mira.png") });
+        await page.mouse.up();
+        await sleep(1000);
+        if (t === 0) await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-4-palla.png") });
+        await page.waitForSelector(".bw-banner:not([hidden])", { timeout: 10000 });
+        await sleep(250);
+        if (t === 0) await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-5-birilli.png") });
+        await page.waitForSelector(".bw-qcard", { timeout: 6000 });
+        const nopts = await page.locator(".bw-opt").count();
+        const clock = await page.locator("#bw-clock-num").innerText();
+        const qtext = await page.locator("#bw-q").innerText();
+        seenQ.push(qtext);
+        if (t === 1) {
+          /* ricarica a metà domanda: riparte dalla stessa domanda */
+          await page.reload({ waitUntil: "networkidle" });
+          await page.waitForSelector("#btn-inizia, .bw-qcard, #btn-resume-inline, #bw-canvas", { timeout: 8000 });
+          const again = await page.evaluate(function () { return document.body.innerText; });
+          const hasSame = again.indexOf(qtext) !== -1;
+          if (!hasSame && await page.locator("#btn-inizia").count()) { await page.click("#btn-inizia"); await sleep(400); }
+          const txt2 = await page.evaluate(function () { return document.body.innerText; });
+          expect(name + ": ricarica durante la domanda → stessa domanda, niente nuovo tiro", txt2.indexOf(qtext) !== -1, txt2.slice(0, 120));
+        }
+        expect(name + ": tiro " + (t + 1) + " — 4 grandi pulsanti e conto alla rovescia (" + clock + " s)", nopts === 4 && Number(clock) > 0 && Number(clock) <= 20);
+        if (t === 0) await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-6-domanda.png"), fullPage: true });
+        const btn = await page.locator(".bw-opt").first().boundingBox();
+        expect(name + ": pulsanti risposta alti almeno 44 px", btn.height >= 44, String(btn.height));
+        await page.locator(".bw-opt").nth(t % 4).click();
+        await sleep(250);
+        if (t === 0) await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-7-risposta.png"), fullPage: true });
+        await page.locator("#bw-next, #bw-done").click();
+        await sleep(350);
+      }
+      expect(name + ": le 3 domande sono diverse", new Set(seenQ).size === 3, seenQ.join(" | "));
+      await sleep(500);
+      const fin = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": schermata finale con punti su 60", /Ecco il tuo risultato/.test(fin) && /\/ 60/.test(fin));
+      await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-8-risultato.png"), fullPage: true });
+      expect(name + ": Bowling zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await bctx.close();
+    }
+    await run("mobile", 390, 844, true);
+    await run("desktop", 1280, 800, false);
+  } catch (e) {
+    fail("bowling browser", e && e.stack ? e.stack.split("\n").slice(0, 4).join(" / ") : String(e));
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
 async function main() {
   console.log("Verifica piattaforma  (" + ROOT + ")");
   await testLogic();
   testSheetsScript();
   testFilesAndSw();
-  if (!process.env.SOLO_LOGICA) await testChrome();
+  testBowling();
+  if (!process.env.SOLO_LOGICA) { await testChrome(); await testBowlingBrowser(); }
   const passed = results.filter(function (r) { return r.pass; }).length;
   const failed = results.filter(function (r) { return !r.pass; }).length;
   console.log("\n== Riepilogo: " + passed + " ok, " + failed + " falliti, " + results.length + " test ==");

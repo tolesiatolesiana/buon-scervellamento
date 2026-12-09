@@ -15,7 +15,7 @@
  *  11–13 dic NORMALE  16:00 → 23:00            → crittogramma
  *  16 dic   BONUS    20:00–21:15              → emoji-rebus (motore musica.js)
  *  18–20 dic NORMALE  16:00 → 23:00            → cruciverba
- *  22 dic   BONUS    20:00–21:15              → impiccato (stessi 5 set del 3 dic, da sostituire)
+ *  22 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
  *  24–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
  *  31 dic   NORMALE  16:00–23:00              → cruciverba
@@ -217,6 +217,20 @@ var DADI_REGOLE = {
 };
 
 /**
+ * Bowling · Strike d'Asia (22 dic). Le 260 domande stanno in data/bowling_domande.js (solo impronte delle risposte).
+ *  throws: tiri a testa · limits: secondi per rispondere (strike più lungo)
+ *  slotOverrides: {"nickname": numero 1–30} per assegnare a mano un mazzetto di domande a una giocatrice
+ *  slotRoster:    {"<hash>": slot 0–29} generato da  python3 tools/bowling_slots.py  (vedi README)
+ */
+var BOWLING_REGOLE = {
+  throws: 3,
+  slots: 30,
+  limits: { consolazione: 15, facile: 15, media: 15, difficile: 15, strike: 20 },
+  slotOverrides: {},
+  slotRoster: {}
+};
+
+/**
  * Crittogramma · Messaggi cifrati (11–13 dic).
  * Le nove frasi (in ordine di difficoltà) sono OFFUSCATE: nel file non c'è mai il testo
  * leggibile, così non si trova con un copia-incolla né con la ricerca nella pagina.
@@ -341,6 +355,13 @@ window.PiattaformaConfig = {
       "Aiuto 💡: svela la lettera di un simbolo. Si ricarica col tempo (il primo dopo 3 minuti su ogni frase, poi uno ogni 10 minuti, massimo 5 in tutto) e costa +30 secondi sul tuo momento di conclusione.",
       "In classifica: 1) frasi decifrate, 2) stelline, 3) a parità vince chi ha concluso per prima. Conta il giorno e l'ora in cui risolvi l'ultima frase (es. 12 dic 18:40), non il tempo netto."
     ],
+    bowling: [
+      "Hai 3 tiri. Tocca la corsia e trascina verso il BASSO, poi rilascia: la palla parte nella direzione opposta al tuo dito (come una fionda). La lunghezza del trascinamento è la forza; col mouse funziona uguale.",
+      "Più birilli abbatti, più la domanda a scelta multipla (4 risposte, su cinema e musica d'Asia) è difficile: 0 birilli = domanda di consolazione da 1 punto; 1–3 facile; 4–6 media; 7–9 difficile. Risposta giusta = tanti punti quanti i birilli.",
+      "STRIKE (10 birilli) = domanda bonus molto difficile da 20 punti! Il tiro ha anche un pizzico di fortuna: la palla può curvare un po'.",
+      "Ogni domanda ha un conto alla rovescia (15 secondi, 20 per lo strike): risposta sbagliata o tempo scaduto = 0 punti. Le domande sono diverse per ogni giocatrice.",
+      "In classifica vince chi fa più punti (massimo 60); a parità, il tempo netto più breve."
+    ],
     musica: [
       "Sette rebus di canzoni K-pop in emoji, uno alla volta. Per ognuno scegli il TITOLO da un elenco di 14 canzoni (le 7 di questa puntata più 7 intruse) e poi il GRUPPO tra i 30 del gioco dei dadi.",
       "Se indovini sia il titolo sia il gruppo prendi una stellina ⭐ e passi al rebus dopo. Se sbagli il titolo o il gruppo, vedi la soluzione e vai comunque avanti: in classifica conta prima quanti titoli hai indovinato.",
@@ -445,16 +466,13 @@ window.PiattaformaConfig = {
       id: "2026-12-22-bonus",
       type: "bonus",
       pace: "veloce",
-      engine: "impiccato",
-      title: "Impiccato · Il giullare e la forca (bis)",
-      subtitle: "Provvisorio: stessi set del 3 dicembre, da sostituire con nomi nuovi",
+      engine: "bowling",
+      title: "Bowling · Strike d'Asia",
+      subtitle: "3 tiri: più birilli abbatti, più la domanda su cinema e musica d'Asia è difficile (e vale)",
       opensAt: "2026-12-22T20:00:00+01:00",
       closesAt: "2026-12-22T21:15:00+01:00",
-      scoringMode: "parole_e_tempo",
-      data: Object.assign({}, IMPICCATO_REGOLE, {
-        sets: IMPICCATO_SETS,
-        setOverrides: {}
-      })
+      scoringMode: "bowling",
+      data: Object.assign({}, BOWLING_REGOLE)
     },
     {
       id: "2026-12-24-normale",

@@ -1,3 +1,5 @@
 anteprime/
 node_modules/
 .DS_Store
+# domande del Bowling con le risposte in chiaro (il repo e pubblico): NON pubblicare
+data/bowling_domande.json

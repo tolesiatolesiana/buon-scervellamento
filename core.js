@@ -28,6 +28,8 @@
     crittogramma:
       "Classifica: 1) frasi decifrate (max 9), 2) stelline ⭐ (drama indovinato), 3) a parità vince chi ha concluso per prima: conta il momento (giorno e ora) in cui hai risolto l'ultima frase, " +
       "più 30 secondi per ogni aiuto usato. Il tempo netto non conta.",
+    bowling:
+      "Classifica: prima i punti (massimo 60), a parità vince il tempo netto più breve. Per ogni tiro: risposta giusta = punti pari ai birilli abbattuti (0 birilli = 1 punto, strike = 20 punti); sbagliata o a tempo scaduto = 0.",
     rebus:
       "Classifica: 1) titoli indovinati (max 7), 2) stelline ⭐ (titolo e gruppo giusti), 3) a parità vince il tempo netto più breve. La pausa non conta."
   };
@@ -271,7 +273,7 @@
     } else if (mode === "parole_e_tempo") {
       /* Ordinabile con un solo numero: prima le parole, poi il tempo (meno secondi = più punti). */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
-    } else if (mode === "dadi") {
+    } else if (mode === "dadi" || mode === "bowling") {
       /* Prima i punti, poi il tempo (meno secondi = più punti): un solo numero ordinabile. */
       punteggio = esatte * 10000 + Math.max(0, 9999 - secondi);
     } else if (mode === "crittogramma" || mode === "rebus") {
