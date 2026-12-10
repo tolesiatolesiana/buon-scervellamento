@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 # domande del Bowling con le risposte in chiaro (il repo e pubblico): NON pubblicare
 data/bowling_domande.json
+# domande di Scacco...Matto!! con le risposte in chiaro: NON pubblicare
+data/scacco_domande.json

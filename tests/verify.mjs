@@ -65,7 +65,9 @@ function loadPlatform() {
     "games/dadi.js",
     "games/musica.js",
     "data/bowling_domande.js",
-    "games/bowling.js"
+    "games/bowling.js",
+    "data/scacco_domande.js",
+    "games/scacco.js"
   ];
   for (const f of files) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
@@ -167,7 +169,7 @@ async function testLogic() {
   expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
   expect("preview non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
   expect("codice anteprima non banale (non è 1)", typeof config.previewCode === "string" && config.previewCode === "scervella26" && config.previewCode !== "1" && config.previewCode.length >= 8);
-  ["impiccato", "puzzle", "memory", "dadi", "crittogramma", "musica", "cruciverba"].forEach(function (id) {
+  ["impiccato", "puzzle", "memory", "dadi", "crittogramma", "musica", "cruciverba", "scacco"].forEach(function (id) {
     expect("Come si gioca presente per il motore " + id, Array.isArray(config.howto[id]) && config.howto[id].length >= 1 && config.howto[id].every(function (t) { return t && t.length > 20; }));
   });
   expect("etichetta BONUS / NORMALE", Core.typeLabel(bonus3) === "BONUS" && Core.typeLabel(normale56) === "NORMALE");
@@ -304,7 +306,7 @@ async function testLogic() {
   const gDadi = byId("2026-12-09-bonus");
   expect("3 dic è l'Impiccato (bonus 20:00–21:15)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T20:00:00+01:00" && gImp.closesAt === "2026-12-03T21:15:00+01:00");
   expect("9 dic sono i Dadi K-pop (bonus 20:00–21:15)", gDadi.engine === "dadi" && gDadi.type === "bonus" && gDadi.scoringMode === "dadi" && gDadi.title === "Dadi K-pop · Chi c'è sul dado?" && gDadi.opensAt === "2026-12-09T20:00:00+01:00" && gDadi.closesAt === "2026-12-09T21:15:00+01:00");
-  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
+  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
   expect("motore impiccato ready", imp && imp.ready === true);
 
   const sets = gImp.data.sets;
@@ -481,7 +483,7 @@ async function testLogic() {
   const pz = engines.puzzle;
   const gPz = byId("2026-12-05-normale");
   expect("5–6 dic è il Puzzle (normale, 16:00 del 5 → 23:00 del 6)", gPz.engine === "puzzle" && gPz.type === "normale" && gPz.scoringMode === "puzzle" && gPz.opensAt === "2026-12-05T16:00:00+01:00" && gPz.closesAt === "2026-12-06T23:00:00+01:00");
-  expect("18–20 dic ora è il Cruciverba (spostato dal 5–6)", byId("2026-12-18-normale").engine === "cruciverba" && byId("2026-12-18-normale").scoringMode === "tempo_e_risposte");
+  expect("18–20 dic ora è «Scacco...Matto!!» (al posto del Cruciverba)", byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-18-normale").scoringMode === "scacco");
   expect("motore puzzle ready", pz && pz.ready === true && typeof pz.mount === "function");
   const pImgs = gPz.data.images;
   expect("3 immagini a rotazione", Array.isArray(pImgs) && pImgs.length === 3);
@@ -1124,6 +1126,14 @@ function testSheetsScript() {
   expect("doPost bowling rifiuta fuori dalla finestra 20:00–21:15", lateB.rejected === true);
   const bowlRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-22-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
   expect("ClassificaGiochi bowling: più punti, poi tempo netto", bowlRank === "Gea,Lea,Bea", bowlRank);
+  /* Scacco...Matto!! 18–20 dic: ParoleIndovinate = fila raggiunta (12 = torii), nessuna modifica a Code.gs */
+  const sbase = { gameId: "2026-12-18-normale", titoloGioco: "Scacco...Matto!!", tipo: "normale", totaleDomande: 12, scoringMode: "scacco" };
+  [["Ada", 12, 900000, "2026-12-19T10:00:00+01:00"], ["Bia", 9, 100000, "2026-12-19T11:00:00+01:00"], ["Cora", 12, 400000, "2026-12-20T12:00:00+01:00"], ["Dea", 9, 80000, "2026-12-18T18:00:00+01:00"]].forEach(function (r) {
+    const res = post(Object.assign({}, sbase, { playerName: r[0], risposteEsatte: r[1], errori: 0, tempoMs: r[2], tempoFormattato: "x", punteggio: r[1] * 10000, timestamp: r[3] }));
+    expect("doPost scacco accetta " + r[0], res.ok === true && res.duplicate === false, JSON.stringify(res));
+  });
+  const scRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-18-normale"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
+  expect("ClassificaGiochi scacco: prima chi arriva al torii (per tempo), poi fila più alta, poi tempo", scRank === "Cora,Ada,Dea,Bia", scRank);
   /* ——— Crittogramma: righe con aggiornamento, classifica per frasi / stelline / momento di conclusione ——— */
   {
     const GC = "2026-12-11-normale";
@@ -1231,7 +1241,7 @@ function testFilesAndSw() {
     "manifest.webmanifest", "sw.js", "README.md",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js",
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js",
     "google-apps-script/Code.gs",
     "assets/mascotte_scervellamento.webp", "assets/mascotte_scervellamento.png",
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
@@ -1249,7 +1259,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v18", /CACHE_NAME = "scervellamento-v18"/.test(sw));
+  expect("cache del service worker = scervellamento-v19", /CACHE_NAME = "scervellamento-v19"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1272,7 +1282,7 @@ function testFilesAndSw() {
   expect("tutti gli ASSETS del SW esistono", missing.length === 0, missing.length ? missing.join(", ") : assets.length + " file");
 
   /* Ogni asset statico "di prodotto" deve essere in cache. Escludiamo test, readme, script, anteprime. */
-  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json"]);
+  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json", "scacco_domande.json"]);
   function walk(dir, prefix) {
     fs.readdirSync(dir, { withFileTypes: true }).forEach(function (ent) {
       if (ent.name.startsWith(".")) return;
@@ -1289,7 +1299,7 @@ function testFilesAndSw() {
   const jsFiles = ["core.js", "config.js", "app.js", "sw.js",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js"];
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js"];
   jsFiles.forEach(function (f) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
     try {
@@ -1338,7 +1348,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v18) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v19) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1403,9 +1413,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v18 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v19 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v18 network-first. */
+     arriva già sul SW v19 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1423,14 +1433,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v18") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v19") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v18 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v19 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1445,7 +1455,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v18 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v18") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v19 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v19") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -2276,7 +2286,7 @@ async function testChrome() {
           const fogged = cards.filter(function (c) { return c.classList.contains("is-fogged"); });
           const visible = cards.filter(function (c) { return !c.classList.contains("is-fogged"); });
           const fogText = fogged.map(function (c) { return c.innerText; }).join(" | ");
-          const leak = /Impiccato|Puzzle|Dadi|Crittogramma|Emoji-rebus|Cruciverba|Memory|Caccia all.OST|Sala d.attesa|San Silvestro|BONUS|NORMALE|20:00|16:00|giullare|fotogramma|Che canzone/i;
+          const leak = /Impiccato|Puzzle|Dadi|Crittogramma|Emoji-rebus|Scacco|Cruciverba|Memory|Caccia all.OST|Sala d.attesa|San Silvestro|BONUS|NORMALE|20:00|16:00|giullare|fotogramma|Che canzone/i;
           return {
             n: cards.length,
             locked: cards.filter(function (c) { return c.classList.contains("is-locked"); }).length,
@@ -2411,7 +2421,7 @@ async function testChrome() {
             tonightTitle: !!(tonight && /Impiccato/.test(tonight.innerText)),
             tonightOpen: !!(tonight && tonight.querySelector("[data-open]")),
             fogged: fogged.length,
-            leak: /Puzzle|Dadi|Crittogramma|Emoji-rebus|Cruciverba|Memory|Caccia all.OST/i.test(fogText)
+            leak: /Puzzle|Dadi|Crittogramma|Emoji-rebus|Scacco|Cruciverba|Memory|Caccia all.OST/i.test(fogText)
           };
         });
         expect(name + ": alle 20:10 del 3 dic l'Impiccato è aperto e visibile, 9 puntate sotto nebbia",
@@ -2432,7 +2442,7 @@ async function testChrome() {
           { id: "2026-12-09-bonus", engine: "dadi", type: "BONUS", day: /mer 9 dic/, hours: /20:00/ },
           { id: "2026-12-11-normale", engine: "crittogramma", type: "NORMALE", day: /ven 11 dic/, hours: /16:00/ },
           { id: "2026-12-16-bonus", engine: "musica", type: "BONUS", day: /mer 16 dic/, hours: /20:00/ },
-          { id: "2026-12-18-normale", engine: "cruciverba", type: "NORMALE", day: /ven 18 dic/, hours: /16:00/ },
+          { id: "2026-12-18-normale", engine: "scacco", type: "NORMALE", day: /ven 18 dic/, hours: /16:00/ },
           { id: "2026-12-24-normale", engine: "memory", type: "NORMALE", day: /gio 24 dic/, hours: /16:00/ }
         ];
         for (const g of engines) {
@@ -3574,13 +3584,311 @@ async function testBowlingBrowser() {
   }
 }
 
+/* ——— Scacco...Matto!! (18–20 dic) ——— */
+function testScacco() {
+  console.log("\n== Scacco...Matto!! ==");
+  const ctx = loadPlatform();
+  const config = ctx.PiattaformaConfig;
+  const Core = ctx.PiattaformaCore;
+  const E = ctx.GameEngines.scacco;
+  const g = config.games.find(function (x) { return x.id === "2026-12-18-normale"; });
+  const D = g && g.data;
+  expect("scacco: il 18–20 dic è «Scacco...Matto!!» (normale, 16:00 del 18 → 23:00 del 20, scoringMode scacco)", g && g.engine === "scacco" && g.type === "normale" && g.title === "Scacco...Matto!!" && g.scoringMode === "scacco" && g.opensAt === "2026-12-18T16:00:00+01:00" && g.closesAt === "2026-12-20T23:00:00+01:00");
+  expect("scacco: motore ready, mount e API", E && E.ready === true && typeof E.mount === "function" && typeof E.generateGlass === "function");
+  expect("scacco: howto (≥5 punti: sacchetti, torii, vetro, conto alla rovescia) e formula", config.howto.scacco.length >= 5 && /SACCHETTI/.test(config.howto.scacco.join(" ")) && /TORII/.test(config.howto.scacco.join(" ")) && /VETRO/.test(config.howto.scacco.join(" ")) && /Conto alla rovescia/.test(config.howto.scacco.join(" ")) && /torii/.test(Core.FORMULE.scacco));
+  expect("scacco: tabellone 7×12, mazzetti 5/5/4, tempi 15/20/25 s, 10 colori", D.cols === 7 && D.rows === 12 && D.deck[1] === 5 && D.deck[2] === 5 && D.deck[3] === 4 && D.limits[1] === 15 && D.limits[2] === 20 && D.limits[3] === 25 && D.colori.length === 10 && D.colori.map(function (c) { return c.id; }).join() === "rosa,rosso,verde,blu,celeste,giallo,arancione,viola,nero,bianco");
+  const bank = ctx.ScaccoDomande;
+  expect("scacco: banca 150/150/120 = 420 domande", bank && bank.bags["1"].length === 150 && bank.bags["2"].length === 150 && bank.bags["3"].length === 120);
+  const all = [].concat(bank.bags["1"], bank.bags["2"], bank.bags["3"]);
+  expect("scacco: id unici, 4 opzioni distinte, domanda ≤140 caratteri, opzioni ≤40", new Set(all.map(function (q) { return q.id; })).size === 420 && all.every(function (q) { return q.o.length === 4 && new Set(q.o).size === 4 && q.q.length <= 140 && q.o.every(function (o) { return o.length > 0 && o.length <= 40; }); }));
+  expect("scacco: ogni domanda ha UNA sola risposta giusta (impronta), nessuna risposta in chiaro", all.every(function (q) { return [0, 1, 2, 3].filter(function (i) { return E.isCorrect(q, i); }).length === 1 && q.ok === undefined; }));
+  const pub = fs.readFileSync(path.join(ROOT, "data/scacco_domande.js"), "utf8");
+  expect("scacco: il file pubblico non contiene «ok» né fonti", !/"ok"\s*:/.test(pub) && !/wikipedia/i.test(pub) && !/"fonte"/.test(pub));
+  expect("scacco: .gitignore esclude data/scacco_domande.json", /scacco_domande\.json/.test(fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8")));
+  const plain = path.join(ROOT, "data/scacco_domande.json");
+  if (fs.existsSync(plain)) {
+    const src = JSON.parse(fs.readFileSync(plain, "utf8"));
+    const flat = [].concat(src.sacchetto1, src.sacchetto2, src.sacchetto3);
+    const byId = {}; all.forEach(function (q) { byId[q.id] = q; });
+    expect("scacco: file in chiaro e pubblico coincidono (la giusta è quella dichiarata)", flat.length === 420 && flat.every(function (q) { return byId[q.id] && E.isCorrect(byId[q.id], q.ok) && byId[q.id].q === q.q; }));
+    expect("scacco: ogni domanda ha una fonte (link)", flat.every(function (q) { return /^https:\/\/\w+\.wikipedia\.org\/wiki\//.test(q.fonte); }));
+    const pos = [0, 0, 0, 0]; flat.forEach(function (q) { pos[q.ok]++; });
+    expect("scacco: la risposta giusta non è sempre nella stessa posizione", pos.every(function (n) { return n >= 70; }), pos.join("/"));
+  } else ok("scacco: file in chiaro non presente (ok, solo in locale)");
+  const bw = ctx.BowlingDomande;
+  const bwQ = new Set([].concat.apply([], Object.keys(bw.tiers).map(function (t) { return bw.tiers[t].map(function (q) { return q.q; }); })));
+  expect("scacco: nessuna domanda uguale a quelle del Bowling", all.every(function (q) { return !bwQ.has(q.q); }));
+
+  /* slot e mazzetti disgiunti */
+  const seen = {}; let overlap = 0;
+  for (let s = 0; s < 30; s++) [1, 2, 3].forEach(function (b) { E.deckFor(bank, s, b, D).forEach(function (q) { if (seen[q.id]) overlap++; seen[q.id] = 1; }); });
+  expect("scacco: i 30 mazzetti (14 domande ciascuno) non hanno nemmeno una domanda in comune e coprono tutta la banca", overlap === 0 && Object.keys(seen).length === 420, overlap + " sovrapposte, " + Object.keys(seen).length);
+  expect("scacco: ogni mazzetto = 5 + 5 + 4", [0, 17, 29].every(function (s) { return E.deckFor(bank, s, 1, D).length === 5 && E.deckFor(bank, s, 2, D).length === 5 && E.deckFor(bank, s, 3, D).length === 4; }));
+  const names = []; for (let i = 0; i < 30; i++) names.push("Giocatrice" + i);
+  const roster = {}; names.slice().sort(function (a, b) { return Core.hashString(Core.normalizeNickname(a)) - Core.hashString(Core.normalizeNickname(b)); }).forEach(function (n, i) { roster[String(Core.hashString(Core.normalizeNickname(n)))] = i; });
+  const dR = Object.assign({}, D, { slotRoster: roster });
+  expect("scacco: con l'elenco (roster) 30 giocatrici = 30 slot diversi", new Set(names.map(function (n) { return E.assignSlot(n, dR); })).size === 30);
+  expect("scacco: lo slot non dipende da maiuscole e spazi", E.assignSlot(" Tolesia  Tolesiana ", D) === E.assignSlot("tolesia tolesiana", D));
+
+  /* vetro */
+  let pathOk = 0, vert = 0, edge = 0, rowMax = 0, glassTot = 0, sameMaps = 0;
+  const N = 400;
+  for (let i = 0; i < N; i++) {
+    const seed = Core.hashString("scacco|" + Core.normalizeNickname("Nick " + i));
+    const m = E.generateGlass(seed, D);
+    if (E.hasSafePath(m, D)) pathOk++;
+    const ks = Object.keys(m); glassTot += ks.length;
+    ks.forEach(function (k) {
+      const p = k.split(",").map(Number);
+      if (p[0] <= 0 || p[0] >= 12) edge++;
+      if (m[(p[0] - 1) + "," + p[1]]) vert++;
+    });
+    for (let r = 1; r < 12; r++) { let n = 0; for (let c = 0; c < 7; c++) if (m[r + "," + c]) n++; rowMax = Math.max(rowMax, n); }
+    if (JSON.stringify(Object.keys(E.generateGlass(seed, D)).sort()) === JSON.stringify(ks.sort())) sameMaps++;
+  }
+  const dens = glassTot / (N * 77);
+  expect("scacco: c'è SEMPRE un percorso senza vetro dalla partenza al torii (400 mappe)", pathOk === N, pathOk + "/" + N);
+  expect("scacco: mai vetro sulla partenza o sul torii, mai due vetri uno sopra l'altro, al massimo 3 per fila", edge === 0 && vert === 0 && rowMax <= 3, "bordi " + edge + ", verticali " + vert + ", max fila " + rowMax);
+  expect("scacco: densità del vetro tra 20% e 28%", dens >= 0.2 && dens <= 0.28, (dens * 100).toFixed(1) + "%");
+  expect("scacco: la mappa è sempre la stessa per lo stesso nickname", sameMaps === N);
+  const mA = JSON.stringify(Object.keys(E.generateGlass(Core.hashString("scacco|anna"), D)).sort());
+  const mB = JSON.stringify(Object.keys(E.generateGlass(Core.hashString("scacco|bea"), D)).sort());
+  expect("scacco: nickname diversi → mappe diverse", mA !== mB);
+  const blocked = {}; for (let c = 0; c < 7; c++) blocked["5," + c] = true;
+  expect("scacco: hasSafePath riconosce una fila tutta di vetro", E.hasSafePath(blocked, D) === false && E.hasSafePath({}, D) === true);
+
+  /* mosse */
+  const r1 = E.reachable({ r: 0, c: 3 }, 1, {}, D), r2 = E.reachable({ r: 0, c: 3 }, 2, {}, D), r3 = E.reachable({ r: 4, c: 0 }, 3, {}, D);
+  expect("scacco: caselle accese = passi da re (1 → 5, 2 → 14), mai indietro", r1.length === 5 && r2.length === 14 && r3.every(function (p) { return p.r >= 4 && p.r <= 7 && p.c <= 3; }) && r3.length === 15);
+  expect("scacco: i buchi di vetro rotto non si accendono; dalla fila 11 si arriva al torii (fila 12)", !E.reachable({ r: 0, c: 3 }, 1, { "1,3": true }, D).some(function (p) { return p.r === 1 && p.c === 3; }) && E.reachable({ r: 11, c: 0 }, 1, {}, D).some(function (p) { return p.r === 12; }) && !E.reachable({ r: 11, c: 0 }, 3, {}, D).some(function (p) { return p.r > 12; }));
+
+  function rightIdx(q) { return [0, 1, 2, 3].find(function (i) { return E.isCorrect(q, i); }); }
+  function turn(st, bag, ok) {
+    const q = E.chooseBag(st, bank, bag, 1000, D);
+    if (!q) return null;
+    E.answer(st, bank, ok ? rightIdx(q) : (rightIdx(q) + 1) % 4, 3000);
+    E.afterFeedback(st, bank, D);
+    return q;
+  }
+  const st = E.createState(D, { playerName: "Prova Scacco" });
+  expect("scacco: si parte dalla scelta del colore, pedina sulla partenza", st.phase === "color" && st.pos.r === 0 && st.pos.c === 3 && E.chooseBag(st, bank, 1, 0, D) === null);
+  expect("scacco: colore non valido rifiutato, colore valido salvato", E.setColor(st, "fucsia", D) === false && E.setColor(st, "viola", D) === true && st.color === "viola" && st.phase === "choose");
+  const glass = E.generateGlass(st.seed, D);
+  turn(st, 1, false);
+  expect("scacco: risposta sbagliata → la pedina resta ferma e si torna ai sacchetti", st.phase === "choose" && st.pos.r === 0 && st.wrong === 1);
+  const qT = E.chooseBag(st, bank, 1, 10000, D); E.answer(st, bank, -1, 26000); E.afterFeedback(st, bank, D);
+  expect("scacco: tempo scaduto → ferma (timeout registrato)", st.phase === "choose" && st.pos.r === 0 && st.log[1].timeout === true && st.log[1].ms === 16000);
+  /* atterraggio su vetro: cerca una casella di vetro a 1 passo da una sicura */
+  let gk = Object.keys(glass).map(function (k) { return k.split(",").map(Number); }).find(function (p) { return p[0] >= 2 && p[0] <= 9; });
+  st.pos = { r: gk[0] - 1, c: gk[1] };
+  turn(st, 1, true);
+  expect("scacco: risposta giusta → fase mossa", st.phase === "move");
+  expect("scacco: non si può andare su una casella spenta", E.move(st, { r: st.pos.r + 3, c: st.pos.c }, bank, D) === null);
+  const mv = E.move(st, { r: gk[0], c: gk[1] }, bank, D);
+  expect("scacco: sul vetro → si frantuma, resta un buco e la pedina cade di una fila (stessa colonna)", mv.glass === true && st.holes[gk[0] + "," + gk[1]] === true && st.pos.r === gk[0] - 1 && st.pos.c === gk[1] && st.cons === 1 && !glass[st.pos.r + "," + st.pos.c]);
+  /* atterraggio sicuro azzera il contatore */
+  const safe = E.reachable(st.pos, 1, st.holes, D).find(function (p) { return !glass[p.r + "," + p.c] && p.r < 12; });
+  turn(st, 1, true); E.move(st, safe, bank, D);
+  expect("scacco: atterraggio sicuro → contatore dei vetri di fila a zero", st.cons === 0 && st.pos.r === safe.r);
+  /* tre vetri DI FILA → partenza */
+  const st3 = E.createState(D, { playerName: "Tre Vetri" }); E.setColor(st3, "nero", D);
+  const g3 = E.generateGlass(st3.seed, D);
+  const gl3 = Object.keys(g3).map(function (k) { return k.split(",").map(Number); }).filter(function (p) { return p[0] >= 3; });
+  for (let i = 0; i < 3; i++) {
+    st3.pos = { r: gl3[i][0] - 1, c: gl3[i][1] };
+    turn(st3, 1, true);
+    var m3 = E.move(st3, { r: gl3[i][0], c: gl3[i][1] }, bank, D);
+    if (i < 2) expect("scacco: vetro n. " + (i + 1) + " di fila → contatore " + (i + 1), m3.glass && st3.cons === i + 1 && !m3.reset);
+  }
+  expect("scacco: TERZO vetro di fila → si torna alla partenza e il contatore riparte", m3.reset === true && st3.pos.r === 0 && st3.pos.c === 3 && st3.cons === 0 && st3.resets === 1 && st3.glassHits === 3);
+  /* vetro, sicuro, vetro → contatore 1, niente reset */
+  const st4 = E.createState(D, { playerName: "Alterna" }); E.setColor(st4, "rosa", D);
+  const g4 = E.generateGlass(st4.seed, D);
+  const gl4 = Object.keys(g4).map(function (k) { return k.split(",").map(Number); }).filter(function (p) { return p[0] >= 3; });
+  st4.pos = { r: gl4[0][0] - 1, c: gl4[0][1] }; turn(st4, 1, true); E.move(st4, { r: gl4[0][0], c: gl4[0][1] }, bank, D);
+  const s4 = E.reachable(st4.pos, 1, st4.holes, D).find(function (p) { return !g4[p.r + "," + p.c] && p.r < 12; });
+  turn(st4, 1, true); E.move(st4, s4, bank, D);
+  st4.pos = { r: gl4[1][0] - 1, c: gl4[1][1] }; turn(st4, 1, true); E.move(st4, { r: gl4[1][0], c: gl4[1][1] }, bank, D);
+  st4.pos = { r: gl4[2][0] - 1, c: gl4[2][1] }; turn(st4, 2, true); const m4 = E.move(st4, { r: gl4[2][0], c: gl4[2][1] }, bank, D);
+  expect("scacco: vetro → sicuro → vetro → vetro = solo 2 di fila, nessun reset", m4.glass && !m4.reset && st4.cons === 2 && st4.resets === 0);
+  /* arrivo al torii */
+  const st5 = E.createState(D, { playerName: "Arrivo" }); E.setColor(st5, "giallo", D);
+  st5.pos = { r: 10, c: 2 }; turn(st5, 2, true);
+  const m5 = E.move(st5, { r: 12, c: 3 }, bank, D);
+  const sc5 = E.scoreFromState(st5, D, 600000);
+  expect("scacco: arrivo al torii → partita completa, fila 12", m5.arrived && st5.complete && st5.endReason === "torii" && sc5.risposteEsatte === 12 && sc5.totaleDomande === 12 && sc5.arrivata === true);
+  expect("scacco: punteggio = fila × 10000 + (9999 − secondi netti)", sc5.scoringMode === "scacco" && sc5.punteggio === 120000 + 9999 - 600);
+  const P = function (fila, sec) { return Core.computeScore({ scoringMode: "scacco", risposteEsatte: fila, elapsedMs: sec * 1000 }).punteggio; };
+  expect("scacco: chi arriva al torii batte tutte, poi conta la fila, a parità il tempo", P(12, 7000) > P(11, 60) && P(9, 300) > P(8, 10) && P(9, 300) > P(9, 400));
+  /* sacchetti che si svuotano */
+  const st6 = E.createState(D, { playerName: "Svuota" }); E.setColor(st6, "blu", D);
+  const asked = [];
+  for (let i = 0; i < 5; i++) asked.push(turn(st6, 1, false).id);
+  expect("scacco: il sacchetto 1 si svuota dopo 5 domande (tutte diverse)", E.chooseBag(st6, bank, 1, 0, D) === null && new Set(asked).size === 5 && E.remaining(st6, bank, 1, D) === 0);
+  for (let i = 0; i < 5; i++) turn(st6, 2, false);
+  for (let i = 0; i < 4; i++) turn(st6, 3, false);
+  expect("scacco: finite tutte le 14 domande → partita conclusa dove si trova", st6.complete === true && st6.endReason === "domande" && st6.log.length === 14);
+  const st7 = E.createState(D, { playerName: "Consegna" }); E.setColor(st7, "verde", D);
+  E.chooseBag(st7, bank, 2, 0, D);
+  expect("scacco: durante una domanda non si consegna; dai sacchetti sì", E.surrender(st7) === false && (E.answer(st7, bank, -1, 30000), E.afterFeedback(st7, bank, D), E.surrender(st7) === true) && st7.endReason === "consegna");
+  const saved = JSON.parse(JSON.stringify(st));
+  expect("scacco: lo stato (posizione, buchi, vetri di fila, colore) sopravvive al salvataggio JSON", E.validState(saved) && saved.pos.r === st.pos.r && saved.color === "viola" && Object.keys(saved.holes).length === 1 && !E.validState({ engine: "bowling" }));
+  /* 30 giocatrici: domande mai condivise anche giocando tutte e 14 */
+  const used = {}; let shared = 0;
+  for (let i = 0; i < 30; i++) {
+    const s = E.createState(dR, { playerName: names[i] }); E.setColor(s, "rosso", dR);
+    for (let b = 1; b <= 3; b++) { let q; while ((q = E.chooseBag(s, bank, b, 0, dR))) { if (used[q.id]) shared++; used[q.id] = 1; E.answer(s, bank, -1, 99999); E.afterFeedback(s, bank, dR); } }
+  }
+  expect("scacco: 30 giocatrici × 14 domande = 420 domande tutte diverse", shared === 0 && Object.keys(used).length === 420, "condivise=" + shared);
+  expect("scacco: pedina con contorno scuro per giallo/bianco e riflesso chiaro per il nero", /--pedina-bordo:#2a2235/.test(E.pawnStyle(D, "giallo")) && /--pedina-bordo:#2a2235/.test(E.pawnStyle(D, "bianco")) && /--pedina-luce:rgba\(255,255,255,\.75\)/.test(E.pawnStyle(D, "nero")) && /--pedina-bordo:#cfc6e6/.test(E.pawnStyle(D, "nero")));
+}
+
+async function testScaccoBrowser() {
+  console.log("\n== Scacco...Matto!! nel browser (mobile 390×844 e desktop 1280×800) ==");
+  const require = createRequire(import.meta.url);
+  let playwright;
+  for (const c of ["/usr/local/lib/pnpm/5/.pnpm/playwright-core@1.59.1/node_modules/playwright-core", "playwright-core", "playwright"]) {
+    try { playwright = require(c); break; } catch (e) {}
+  }
+  if (!playwright || !playwright.chromium) { fail("scacco browser: playwright disponibile", "modulo non trovato"); return; }
+  fs.mkdirSync(ANTEPRIME, { recursive: true });
+  const { server, url } = await startServer();
+  let browser;
+  const shot = function (name, n) { return path.join(ANTEPRIME, "scacco-" + name + "-" + n + ".png"); };
+  try {
+    browser = await playwright.chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+    async function run(name, w, h, touch) {
+      const errors = [];
+      const bctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch, isMobile: !!touch });
+      const page = await bctx.newPage();
+      page.on("pageerror", function (e) { errors.push("pageerror: " + e.message); });
+      page.on("console", function (m) { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push("console.error: " + m.text()); });
+      await page.addInitScript(function () { localStorage.setItem("scervellamento_player_name", "Francesca"); });
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("h1");
+      await sleep(1200);
+      await page.waitForFunction(function () { return Array.from(document.querySelectorAll("article.game-card")).some(function (x) { return /Scacco\.\.\.Matto!!/.test(x.textContent); }); }, null, { timeout: 15000 });
+      const opened = await page.evaluate(function () {
+        const c = Array.from(document.querySelectorAll("article.game-card")).find(function (x) { return /Scacco\.\.\.Matto!!/.test(x.textContent); });
+        const b = c && c.querySelector("[data-open]");
+        if (b) { b.click(); return true; }
+        return false;
+      });
+      expect(name + ": ?preview=scervella26 mostra e apre «Scacco...Matto!!» del 18 dic", opened === true);
+      await page.waitForSelector("#btn-inizia");
+      const pre = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": schermata iniziale in italiano (sacchetti, torii, vetro, ven 18 dic)", /Scacco\.\.\.Matto!!/.test(pre) && /SACCHETTI/.test(pre) && /TORII/.test(pre) && /VETRO/.test(pre) && /ven 18 dic/.test(pre));
+      await page.screenshot({ path: shot(name, "1-regole"), fullPage: true });
+      await page.click("#btn-inizia");
+      await page.waitForSelector(".sc-swatch");
+      expect(name + ": 10 colori della pedina da scegliere", (await page.locator(".sc-swatch").count()) === 10);
+      await page.screenshot({ path: shot(name, "2-colori"), fullPage: true });
+      await page.click('.sc-swatch[data-color="viola"]');
+      await page.waitForSelector(".sc-bag");
+      await sleep(300);
+      const geo = await page.evaluate(function () {
+        const b = document.getElementById("sc-board").getBoundingClientRect();
+        return { w: b.width, h: b.height, cells: document.querySelectorAll(".sc-cell").length, sw: document.documentElement.scrollWidth, iw: window.innerWidth, pawn: !!document.querySelector('.sc-board .sc-pawn.is-viola'), bags: document.querySelectorAll(".sc-bag").length, torii: !!document.querySelector(".sc-torii svg") };
+      });
+      expect(name + ": tabellone 7×13 (partenza + 12 file), torii, 3 sacchetti, pedina viola, nessun overflow", geo.cells === 91 && geo.bags === 3 && geo.torii && geo.pawn && geo.sw <= geo.iw + 1 && geo.w >= 200, JSON.stringify(geo));
+      await page.screenshot({ path: shot(name, "3-tabellone") });
+      await page.click('.sc-bag[data-bag="2"]');
+      await sleep(350);
+      expect(name + ": il sacchetto si agita", (await page.locator(".sc-bag.is-shaking").count()) === 1);
+      await page.screenshot({ path: shot(name, "4-sacchetto") });
+      await page.waitForSelector(".sc-qcard");
+      const clock = Number(await page.locator("#sc-clock-num").innerText());
+      expect(name + ": domanda del sacchetto 2 con 4 risposte e conto alla rovescia di 20 s", (await page.locator(".sc-opt").count()) === 4 && clock > 0 && clock <= 20);
+      const qtext = await page.locator("#sc-q").innerText();
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("#btn-inizia, .sc-qcard", { timeout: 10000 });
+      if (await page.locator("#btn-inizia").count()) { await page.click("#btn-inizia"); await sleep(400); }
+      await page.waitForSelector(".sc-qcard", { timeout: 8000 });
+      expect(name + ": ricarica durante la domanda → stessa domanda (niente nuova pesca)", (await page.locator("#sc-q").innerText()) === qtext);
+      await page.screenshot({ path: shot(name, "5-domanda"), fullPage: true });
+      const right = await page.evaluate(function () {
+        const E = window.GameEngines.scacco;
+        const k = "scervellamento_state_2026-12-18-normale";
+        const st = JSON.parse(localStorage.getItem(k)).engineState;
+        const q = E.findQuestion(window.ScaccoDomande, st.cur.qid);
+        return [0, 1, 2, 3].find(function (i) { return E.isCorrect(q, i); });
+      });
+      const btn = await page.locator(".sc-opt").first().boundingBox();
+      expect(name + ": pulsanti risposta alti almeno 44 px", btn.height >= 44, String(btn.height));
+      await page.locator(".sc-opt").nth(right).click();
+      await sleep(250);
+      expect(name + ": risposta giusta riconosciuta", /Giusto/.test(await page.locator("#sc-feedback").innerText()));
+      await page.screenshot({ path: shot(name, "6-giusta"), fullPage: true });
+      await page.click("#sc-go");
+      await page.waitForSelector(".sc-cell.is-reach");
+      const nReach = await page.locator(".sc-cell.is-reach").count();
+      expect(name + ": si accendono le 14 caselle raggiungibili con 2 passi", nReach === 14, String(nReach));
+      await page.screenshot({ path: shot(name, "7-caselle") });
+      /* scegli una casella di vetro (dalla mappa della giocatrice) per vedere il vetro che si rompe */
+      const target = await page.evaluate(function () {
+        const E = window.GameEngines.scacco;
+        const k = "scervellamento_state_2026-12-18-normale";
+        const st = JSON.parse(localStorage.getItem(k)).engineState;
+        const cells = Array.from(document.querySelectorAll(".sc-cell.is-reach")).map(function (c) { return { r: +c.dataset.r, c: +c.dataset.c }; });
+        const gm = (window.PiattaformaConfig.games || []).find(function (x) { return x.id === "2026-12-18-normale"; });
+        const g = E.generateGlass(st.seed, gm.data);
+        const gl = cells.find(function (p) { return g[p.r + "," + p.c]; });
+        return gl || cells[cells.length - 1];
+      });
+      await page.click('.sc-cell.is-reach[data-r="' + target.r + '"][data-c="' + target.c + '"]');
+      await sleep(900);
+      await page.screenshot({ path: shot(name, "8-vetro") });
+      await page.waitForSelector(".sc-bags .sc-bag:not([disabled])", { timeout: 6000 });
+      await sleep(300);
+      const after = await page.evaluate(function () { return { holes: document.querySelectorAll(".sc-cell.is-hole").length, dots: document.querySelectorAll(".sc-glassdots i.is-on").length, msg: (document.getElementById("sc-msg") || {}).textContent || "" }; });
+      expect(name + ": vetro rotto → buco sul tabellone, 1 pallino dei vetri di fila acceso, messaggio", after.holes === 1 && after.dots >= 1 && /Vetro/.test(after.msg), JSON.stringify(after));
+      await page.screenshot({ path: shot(name, "9-dopo-vetro") });
+      /* ricarica: posizione, buco e contatore restano */
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("#btn-inizia, .sc-board", { timeout: 10000 });
+      if (await page.locator("#btn-inizia").count()) { await page.click("#btn-inizia"); await sleep(400); }
+      await page.waitForSelector(".sc-board");
+      const kept = await page.evaluate(function () { return { holes: document.querySelectorAll(".sc-cell.is-hole").length, dots: document.querySelectorAll(".sc-glassdots i.is-on").length, pawn: !!document.querySelector(".sc-board .sc-pawn.is-viola"), swatch: document.querySelectorAll(".sc-swatch").length }; });
+      expect(name + ": dopo la ricarica restano colore, posizione, buco e contatore (nessuna nuova scelta del colore)", kept.holes === 1 && kept.dots >= 1 && kept.pawn && kept.swatch === 0, JSON.stringify(kept));
+      /* consegna e risultato */
+      await page.click("#sc-surrender");
+      await sleep(200);
+      expect(name + ": «Consegna» chiede conferma (secondo tocco)", /Sicura\?/.test(await page.locator("#sc-surrender").innerText()));
+      await page.screenshot({ path: shot(name, "10-consegna") });
+      await page.click("#sc-surrender");
+      await page.waitForFunction(function () { return /Ecco il tuo risultato/.test(document.body.innerText); }, null, { timeout: 8000 });
+      const fin = await page.evaluate(function () { return document.body.innerText; });
+      expect(name + ": schermata finale con fila raggiunta e tempo netto", /Traguardo/.test(fin) && /Fila \d+ \/ 12/.test(fin) && /Tempo netto/.test(fin));
+      await page.screenshot({ path: shot(name, "11-risultato"), fullPage: true });
+      expect(name + ": Scacco...Matto!! zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await bctx.close();
+    }
+    await run("mobile", 390, 844, true);
+    await run("desktop", 1280, 800, false);
+    /* anteprima delle 10 pedine */
+    const pctx = await browser.newContext({ viewport: { width: 1000, height: 640 } });
+    const pp = await pctx.newPage();
+    await pp.goto(url + "tools/anteprima_pedine.html", { waitUntil: "networkidle" });
+    const nPawns = await pp.locator(".box .sc-pawn svg").count();
+    expect("scacco: anteprima delle 10 pedine (cappello e lucine)", nPawns === 10);
+    await pp.screenshot({ path: path.join(ANTEPRIME, "scacco-pedine-10-colori.png"), fullPage: true });
+    await pctx.close();
+  } catch (e) {
+    fail("scacco browser", e && e.stack ? e.stack.split("\n").slice(0, 4).join(" / ") : String(e));
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
 async function main() {
   console.log("Verifica piattaforma  (" + ROOT + ")");
   await testLogic();
   testSheetsScript();
   testFilesAndSw();
   testBowling();
-  if (!process.env.SOLO_LOGICA) { await testChrome(); await testBowlingBrowser(); }
+  testScacco();
+  if (!process.env.SOLO_LOGICA) { await testChrome(); await testBowlingBrowser(); await testScaccoBrowser(); }
   const passed = results.filter(function (r) { return r.pass; }).length;
   const failed = results.filter(function (r) { return !r.pass; }).length;
   console.log("\n== Riepilogo: " + passed + " ok, " + failed + " falliti, " + results.length + " test ==");

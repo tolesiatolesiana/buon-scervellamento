@@ -240,6 +240,9 @@
           : official.paroleIndovinate != null
           ? official.paroleIndovinate + "/" + official.totaleDomande + " parole · " +
             (official.superato ? "turno superato" : "turno non superato") + " · " + Core.formatTempo(official.tempoMs)
+          : official.scoringMode === "scacco"
+          ? (official.risposteEsatte >= official.totaleDomande ? "⛩️ arrivata al torii" : "fila " + official.risposteEsatte + "/" + official.totaleDomande) +
+            " in " + Core.formatTempo(official.tempoMs)
           : (official.scoringMode === "dadi" || official.scoringMode === "bowling")
           ? official.risposteEsatte + "/" + official.totaleDomande + " punti in " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
@@ -719,6 +722,17 @@
       result.strike = score.strike || 0;
     }
 
+    /* Scacco...Matto!!: dettagli solo per il riepilogo locale (il foglio usa RisposteEsatte = fila e TempoMs). */
+    if (score.scacco) {
+      result.scacco = true;
+      result.arrivata = !!score.arrivata;
+      result.giuste = score.giuste;
+      result.domandeUsate = score.domandeUsate;
+      result.vetri = score.vetri;
+      result.ripartenze = score.ripartenze;
+      result.colore = score.colore;
+    }
+
     /* Emoji-rebus: titoli, stelline, tempo netto. */
     if (score.rebus) {
       result.rebus = true;
@@ -904,6 +918,14 @@
                 '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
                 '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
                 '<div><span class="k">Tempo effettivo</span><span class="v">' + escapeHtml(result.tempoEffettivoFormattato || result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>"
+            : result.scoringMode === "scacco"
+            ? '<div class="result-grid">' +
+                '<div><span class="k">Traguardo</span><span class="v">' + (result.risposteEsatte >= result.totaleDomande ? "⛩️ Torii raggiunto" : "Fila " + result.risposteEsatte + " / " + result.totaleDomande) + "</span></div>" +
+                '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+                (result.giuste != null ? '<div><span class="k">Risposte giuste</span><span class="v">' + result.giuste + " / " + (result.domandeUsate || 0) + "</span></div>" : "") +
+                (result.vetri != null ? '<div><span class="k">Vetri presi</span><span class="v">' + result.vetri + "</span></div>" : "") +
                 '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
               "</div>"
             : '<div class="result-grid">' +

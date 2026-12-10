@@ -14,7 +14,7 @@
  *   9 dic   BONUS    20:00–21:15              → dadi  (Dadi K-pop · Chi c'è sul dado?)
  *  11–13 dic NORMALE  16:00 → 23:00            → crittogramma
  *  16 dic   BONUS    20:00–21:15              → emoji-rebus (motore musica.js)
- *  18–20 dic NORMALE  16:00 → 23:00            → cruciverba
+ *  18–20 dic NORMALE  16:00 → 23:00            → scacco (Scacco...Matto!!: tabellone, sacchetti 1-2-3, vetro nascosto, torii)
  *  22 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
  *  24–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
@@ -231,6 +231,44 @@ var BOWLING_REGOLE = {
 };
 
 /**
+ * Scacco...Matto!! (18–20 dic). Le 420 domande stanno in data/scacco_domande.js (solo impronte delle risposte).
+ *  cols / rows:   7 colonne; rows = fila del torii (12). La partenza è la fila 0.
+ *  deck:          domande per giocatrice in ogni sacchetto (5 + 5 + 4 = 14; banca 150/150/120 = 30 giocatrici)
+ *  limits:        secondi per rispondere per sacchetto
+ *  glassPerRow:   tra questi numeri si estrae quanti vetri ha ogni fila (1–11): in media 1,8 su 7 ≈ 26%
+ *  resetAfter:    vetri DI FILA che rimandano alla partenza
+ *  colori:        i 10 colori della pedina (id, nome, codice colore) — la giocatrice sceglie all'inizio
+ *  pedinaImmagine: "" = pedina disegnata (SVG in games/scacco.js). Per un'immagine: "assets/scacco/pedina.png"
+ *                  (meglio PNG chiaro o bianco su sfondo trasparente: viene tinta col colore scelto)
+ *  slotOverrides / slotRoster: come nel Bowling (python3 tools/scacco_slots.py, vedi README)
+ */
+var SCACCO_REGOLE = {
+  cols: 7,
+  rows: 12,
+  slots: 30,
+  deck: { 1: 5, 2: 5, 3: 4 },
+  limits: { 1: 15, 2: 20, 3: 25 },
+  glassPerRow: [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3],
+  resetAfter: 3,
+  colori: [
+    { id: "rosa", nome: "Rosa", hex: "#f48fb1" },
+    { id: "rosso", nome: "Rosso", hex: "#e53935" },
+    { id: "verde", nome: "Verde", hex: "#2e9d4f" },
+    { id: "blu", nome: "Blu", hex: "#1e5bd8" },
+    { id: "celeste", nome: "Celeste", hex: "#5cc8f5" },
+    { id: "giallo", nome: "Giallo", hex: "#fdd835" },
+    { id: "arancione", nome: "Arancione", hex: "#fb8c00" },
+    { id: "viola", nome: "Viola", hex: "#8e3cc9" },
+    { id: "nero", nome: "Nero", hex: "#17151c" },
+    { id: "bianco", nome: "Bianco", hex: "#f7f5f0" }
+  ],
+  pedinaImmagine: "",
+  slotOverrides: {},
+  slotRoster: {}
+};
+
+
+/**
  * Crittogramma · Messaggi cifrati (11–13 dic).
  * Le nove frasi (in ordine di difficoltà) sono OFFUSCATE: nel file non c'è mai il testo
  * leggibile, così non si trova con un copia-incolla né con la ricerca nella pagina.
@@ -368,6 +406,14 @@ window.PiattaformaConfig = {
       "L'ordine dei 7 rebus e dei 14 titoli è diverso per ogni giocatrice (e resta lo stesso se ricarichi la pagina), così non si possono passare le risposte. Non c'è audio.",
       "È un gioco BONUS: hai un'ora e un quarto. In classifica: 1) titoli giusti, 2) stelline, 3) a parità il tempo netto più breve (la pausa non conta)."
     ],
+    scacco: [
+      "Porta la tua pedina dalla PARTENZA (in basso) fino al TORII rosso illuminato (in cima). All'inizio scegli il colore della pedina tra i 10 disponibili.",
+      "Per muoverti scegli uno dei tre SACCHETTI ROSSI: il numero (1, 2 o 3) è quanti passi puoi fare. Il sacchetto si agita ed esce una domanda a scelta multipla su cinema, drama, anime e musica d'Asia: più alto il numero, più la domanda è difficile.",
+      "Conto alla rovescia: 15 secondi per il sacchetto 1, 20 per il 2, 25 per il 3. Risposta giusta: si accendono le caselle che puoi raggiungere (avanti, di lato o in diagonale, mai indietro) e tocchi quella che vuoi. Sbagliata o tempo scaduto: la pedina resta ferma.",
+      "Attenta al VETRO: alcune caselle sono di vetro e non si vedono finché non ci metti il piede. Il vetro si frantuma e cadi indietro di una fila. Tre vetri DI FILA (senza un atterraggio sicuro in mezzo) e ricominci dalla partenza. La mappa del vetro e le domande sono diverse per ogni giocatrice.",
+      "Hai 14 domande in tutto (5 nel sacchetto 1, 5 nel 2, 4 nel 3): quando un sacchetto è vuoto si chiude. Puoi fermarti e riprendere quando vuoi fino a domenica 20 alle 23:00 (stesso telefono o computer): la partita resta salvata.",
+      "In classifica: prima chi arriva al torii (in ordine di tempo netto), poi chi è arrivata più in alto (fila raggiunta), a parità il tempo netto più breve. Se non arrivi al torii premi «Consegna qui la partita» prima della chiusura, altrimenti il risultato non viene registrato."
+    ],
     cruciverba: [
       "Un cruciverba su drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
       "È un gioco da fare con calma: in classifica conteranno le risposte e il tempo netto."
@@ -454,13 +500,13 @@ window.PiattaformaConfig = {
       id: "2026-12-18-normale",
       type: "normale",
       pace: "impegnativo",
-      engine: "cruciverba",
-      title: "Cruciverba · Sala d'attesa",
-      subtitle: "In arrivo: un cruciverba su drama e colonne sonore",
+      engine: "scacco",
+      title: "Scacco...Matto!!",
+      subtitle: "Dal sacchetto rosso al torii: rispondi, scegli la casella e attenta al vetro nascosto",
       opensAt: "2026-12-18T16:00:00+01:00",
       closesAt: "2026-12-20T23:00:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      data: {}
+      scoringMode: "scacco",
+      data: Object.assign({}, SCACCO_REGOLE)
     },
     {
       id: "2026-12-22-bonus",

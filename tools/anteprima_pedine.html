@@ -1,0 +1,11 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css">
+<style>body{background:#130c24;margin:0;padding:24px;font-family:Outfit,sans-serif;color:#f6f1e8}
+.wrap{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}.box{background:radial-gradient(circle at 50% 35%,#f1e4c8,#c9b48e);border-radius:18px;height:230px;position:relative}
+.box .sc-pawn{width:140px;height:196px;bottom:22px}.box p{position:absolute;bottom:-2px;width:100%;text-align:center;color:#2b1a1a;font-weight:700}
+.cells{display:flex;gap:0;margin-top:20px}.cells .sc-cell{width:70px;height:70px}</style></head><body class="sc">
+<h2 style="font-family:Cormorant Garamond,serif">Pedine di «Scacco...Matto!!» – i 10 colori</h2><div class="wrap" id="w"></div>
+<div class="cells" id="c"></div>
+<script src="../core.js"></script><script src="../config.js"></script><script src="../data/scacco_domande.js"></script><script src="../games/scacco.js"></script>
+<script>var E=GameEngines.scacco,d=SCACCO_REGOLE;var w=document.getElementById("w"),c=document.getElementById("c");
+d.colori.forEach(function(k,i){w.insertAdjacentHTML("beforeend",'<div class="box"><span class="sc-pawn" style="'+E.pawnStyle(d,k.id)+'">'+E.PEDINA_SVG+'</span><p>'+k.nome+'</p></div>');
+c.insertAdjacentHTML("beforeend",'<div class="sc-cell '+(i%2?'is-dark':'is-light')+'" style="--sc-cell:70px"><span class="sc-pawn" style="'+E.pawnStyle(d,k.id)+'">'+E.PEDINA_SVG+'</span></div>');});</script></body></html>

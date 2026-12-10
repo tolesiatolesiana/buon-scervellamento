@@ -73,7 +73,7 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - Alle 20:00 / 16:00 in punto la puntata si apre; alle 21:15 / 23:00 in punto è già chiusa
 - `type`: `"bonus"` (veloce, un'ora e un quarto) oppure `"normale"` (impegnativo, più giorni; risultati annunciati dopo la chiusura)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
-- `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica`
+- `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica` | `bowling` | `scacco`
 - `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"`, `"dadi"`, `"crittogramma"` oppure `"rebus"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
@@ -196,3 +196,33 @@ Il repository GitHub è pubblico, quindi `data/bowling_domande.js` contiene solo
 
 ### Prova
 Con `?preview=scervella26` il Bowling si apre e si gioca in modalità libera (non va in classifica). `node tests/verify.mjs` prova fisica, mazzetti disgiunti, punteggi e il gioco completo in Chrome mobile e desktop (screenshot in `anteprime/`).
+
+## Scacco...Matto!! (normale del 18–20 dicembre)
+
+Al posto del Cruciverba del 18–20 dic (il Cruciverba resta per il 31 dic). Motore: `games/scacco.js`; domande: `data/scacco_domande.js`; regole in `config.js` (`SCACCO_REGOLE`).
+
+**Come si gioca.** Tabellone 7 colonne × 12 file: si parte dal basso (fila 0) e si arriva in cima, sotto il **torii rosso** che si illumina (fila 12). All'inizio ogni giocatrice sceglie il **colore della pedina** (10 colori). A ogni turno sceglie uno dei **tre sacchetti rossi** 1, 2, 3: il sacchetto si agita ed esce una domanda a scelta multipla (4 risposte) con conto alla rovescia di **15 / 20 / 25 secondi**. Il 3 è più difficile (risposte "trappola").
+
+- Risposta giusta → si accendono le caselle raggiungibili con **fino a 1 / 2 / 3 passi da re** (avanti, di lato, in diagonale, mai indietro) e si tocca quella dove saltare.
+- Risposta sbagliata o tempo scaduto → la pedina resta ferma.
+- In alcune caselle c'è **vetro nascosto** (circa 1 casella su 4, mappa diversa per ogni nickname, sempre uguale per lo stesso nickname): si frantuma (animazione e suono), resta un buco e la pedina **cade indietro di una fila**. **Tre vetri di fila** → si torna alla partenza; un atterraggio sicuro azzera il contatore (i 3 pallini). Esiste **sempre** un percorso senza vetro (controllato dal codice) e mai due vetri uno sopra l'altro, quindi cadendo si atterra sempre sul sicuro.
+- Fine: arrivo al torii (coriandoli), oppure domande finite (14), oppure pulsante «🏳️ Consegna qui la partita» (va toccato due volte). Ricaricando la pagina si riprende esattamente da dove si era (colore, posizione, buchi, domanda in corso).
+
+**Classifica.** Prima chi arriva al torii, ordinate per **tempo netto**; poi le altre per **fila raggiunta** e, a parità, tempo. Il foglio riceve `risposteEsatte` = fila (12 = torii), `totaleDomande` = 12: **`Code.gs` non cambia** (la finestra 18–20 dic c'era già). `scoringMode: "scacco"` = `fila × 10000 + max(0, 9999 − secondi)`.
+
+**Perché 14 domande a testa (5 + 5 + 4).** Simulazione con risposte giuste 85% / 70% / 50% e vetro al 22%: con 12 domande arriva al torii circa il 69% delle giocatrici, con 14 circa l'83% (ne servono di solito 9–11), con 15 l'89%. 14 lascia la sfida aperta ma non frustrante. Banca: 150 + 150 + 120 = 420 domande = 30 mazzetti disgiunti.
+
+### Domande diverse per ogni giocatrice
+Come nel Bowling: 30 slot, mazzetti disgiunti (nessuna domanda in due mazzetti), slot scelto da `slotOverrides` → `slotRoster` → impronta del nickname tra gli slot liberi. Per essere sicure che ~30 giocatrici abbiano tutte slot diversi, prima del 18 dic: `python3 tools/scacco_slots.py risultati.csv` e incolla il risultato al posto di `slotRoster: {}` in `SCACCO_REGOLE` (è lo stesso calcolo del Bowling).
+
+### Le risposte non stanno nel sito
+`data/scacco_domande.json` (risposte in chiaro + link alla fonte) è in `.gitignore`. Per cambiare una domanda: modifica il `.json` (`ok` = indice 0–3 della giusta), poi `python3 tools/prepara_scacco.py` rigenera `scacco_domande.js` (solo impronte) e alza la cache in `sw.js`. Se togli o aggiungi domande, aggiorna anche `ATTESE` in `prepara_scacco.py` e `deck`/`slots` in `SCACCO_REGOLE` (servono slots × deck domande per sacchetto).
+
+### Pedina: colori e immagine
+- La pedina è un disegno SVG originale (cappello di Babbo Natale e lucine) dentro `games/scacco.js` (`PEDINA_SVG`). Il corpo prende il colore dalla variabile CSS `--pedina-colore`; contorno `--pedina-bordo` / `--pedina-bordo-w`, riflesso `--pedina-luce`; grandezza sul tabellone `--sc-pawn-scale` in `styles.css`.
+- **Colori**: in `config.js` → `SCACCO_REGOLE.colori` (`{ id, nome, hex }`): si cambia l'`hex`, si toglie o si aggiunge una voce. Giallo, bianco, celeste e rosa hanno il contorno scuro; nero, blu e viola contorno e riflesso chiari (elenchi `CHIARI` / `SCURI` in `games/scacco.js`).
+- **Usare un'immagine al posto del disegno**: metti il file (PNG trasparente, meglio verticale ~100×140) in `assets/`, scrivi `pedinaImmagine: "assets/pedina.png"` in `SCACCO_REGOLE` e aggiungilo agli `ASSETS` di `sw.js` (alzando la versione). Il colore scelto viene steso sopra l'immagine in modalità "multiply" (le parti chiare/grigie si colorano). Per tornare al disegno: `pedinaImmagine: ""`.
+- Anteprima delle 10 pedine: `tools/anteprima_pedine.html` (screenshot `anteprime/scacco-pedine-10-colori.png`).
+
+### Prova
+Con `?preview=scervella26` si apre e si gioca in modalità libera. `node tests/verify.mjs` prova vetro (percorso sicuro su 400 mappe, mai vetri sovrapposti), mosse, reset dopo 3 vetri di fila, mazzetti disgiunti, punteggio e classifica, e la partita in Chrome mobile 390×844 e desktop 1280×800 (screenshot `anteprime/scacco-*.png`).
