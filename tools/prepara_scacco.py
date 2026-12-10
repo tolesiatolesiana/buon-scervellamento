@@ -7,7 +7,7 @@ Legge data/scacco_domande.json (risposta giusta in chiaro: "ok" = indice 0-3, NO
 non c'è più: resta solo l'impronta FNV-1a di "id|testo della risposta giusta", la stessa che calcola
 games/scacco.js nel browser (come per il Bowling).
 
-Struttura del JSON:  {"sacchetto1": [...150], "sacchetto2": [...150], "sacchetto3": [...120]}
+Struttura del JSON:  {"sacchetto1": [...150], "sacchetto2": [...210], "sacchetto3": [...120]}
 ogni domanda: {"id", "q", "opts": [4 risposte], "ok": 0-3, "tema", "fonte", "verifica"}
 
 Uso:  python3 tools/prepara_scacco.py
@@ -19,7 +19,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "data", "scacco_domande.json")
 DST = os.path.join(ROOT, "data", "scacco_domande.js")
-ATTESE = {"1": 150, "2": 150, "3": 120}   # 30 giocatrici × (5 + 5 + 4)
+ATTESE = {"1": 150, "2": 210, "3": 120}   # 30 giocatrici × (5 + 7 + 4)
 
 
 def fnv1a(text):

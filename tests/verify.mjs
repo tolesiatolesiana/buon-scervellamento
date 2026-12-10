@@ -1259,7 +1259,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v19", /CACHE_NAME = "scervellamento-v19"/.test(sw));
+  expect("cache del service worker = scervellamento-v20", /CACHE_NAME = "scervellamento-v20"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1348,7 +1348,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v19) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v20) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1413,9 +1413,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v19 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v20 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v19 network-first. */
+     arriva già sul SW v20 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1433,14 +1433,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v19") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v20") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v19 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v20 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1455,7 +1455,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v19 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v19") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v20 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v20") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -3596,11 +3596,11 @@ function testScacco() {
   expect("scacco: il 18–20 dic è «Scacco...Matto!!» (normale, 16:00 del 18 → 23:00 del 20, scoringMode scacco)", g && g.engine === "scacco" && g.type === "normale" && g.title === "Scacco...Matto!!" && g.scoringMode === "scacco" && g.opensAt === "2026-12-18T16:00:00+01:00" && g.closesAt === "2026-12-20T23:00:00+01:00");
   expect("scacco: motore ready, mount e API", E && E.ready === true && typeof E.mount === "function" && typeof E.generateGlass === "function");
   expect("scacco: howto (≥5 punti: sacchetti, torii, vetro, conto alla rovescia) e formula", config.howto.scacco.length >= 5 && /SACCHETTI/.test(config.howto.scacco.join(" ")) && /TORII/.test(config.howto.scacco.join(" ")) && /VETRO/.test(config.howto.scacco.join(" ")) && /Conto alla rovescia/.test(config.howto.scacco.join(" ")) && /torii/.test(Core.FORMULE.scacco));
-  expect("scacco: tabellone 7×12, mazzetti 5/5/4, tempi 15/20/25 s, 10 colori", D.cols === 7 && D.rows === 12 && D.deck[1] === 5 && D.deck[2] === 5 && D.deck[3] === 4 && D.limits[1] === 15 && D.limits[2] === 20 && D.limits[3] === 25 && D.colori.length === 10 && D.colori.map(function (c) { return c.id; }).join() === "rosa,rosso,verde,blu,celeste,giallo,arancione,viola,nero,bianco");
+  expect("scacco: tabellone 7×12, mazzetti 5/7/4, tempi 15/20/25 s, 10 colori", D.cols === 7 && D.rows === 12 && D.deck[1] === 5 && D.deck[2] === 7 && D.deck[3] === 4 && D.limits[1] === 15 && D.limits[2] === 20 && D.limits[3] === 25 && D.colori.length === 10 && D.colori.map(function (c) { return c.id; }).join() === "rosa,rosso,verde,blu,celeste,giallo,arancione,viola,nero,bianco");
   const bank = ctx.ScaccoDomande;
-  expect("scacco: banca 150/150/120 = 420 domande", bank && bank.bags["1"].length === 150 && bank.bags["2"].length === 150 && bank.bags["3"].length === 120);
+  expect("scacco: banca 150/210/120 = 480 domande", bank && bank.bags["1"].length === 150 && bank.bags["2"].length === 210 && bank.bags["3"].length === 120);
   const all = [].concat(bank.bags["1"], bank.bags["2"], bank.bags["3"]);
-  expect("scacco: id unici, 4 opzioni distinte, domanda ≤140 caratteri, opzioni ≤40", new Set(all.map(function (q) { return q.id; })).size === 420 && all.every(function (q) { return q.o.length === 4 && new Set(q.o).size === 4 && q.q.length <= 140 && q.o.every(function (o) { return o.length > 0 && o.length <= 40; }); }));
+  expect("scacco: id unici, 4 opzioni distinte, domanda ≤140 caratteri, opzioni ≤40", new Set(all.map(function (q) { return q.id; })).size === 480 && all.every(function (q) { return q.o.length === 4 && new Set(q.o).size === 4 && q.q.length <= 140 && q.o.every(function (o) { return o.length > 0 && o.length <= 40; }); }));
   expect("scacco: ogni domanda ha UNA sola risposta giusta (impronta), nessuna risposta in chiaro", all.every(function (q) { return [0, 1, 2, 3].filter(function (i) { return E.isCorrect(q, i); }).length === 1 && q.ok === undefined; }));
   const pub = fs.readFileSync(path.join(ROOT, "data/scacco_domande.js"), "utf8");
   expect("scacco: il file pubblico non contiene «ok» né fonti", !/"ok"\s*:/.test(pub) && !/wikipedia/i.test(pub) && !/"fonte"/.test(pub));
@@ -3610,7 +3610,7 @@ function testScacco() {
     const src = JSON.parse(fs.readFileSync(plain, "utf8"));
     const flat = [].concat(src.sacchetto1, src.sacchetto2, src.sacchetto3);
     const byId = {}; all.forEach(function (q) { byId[q.id] = q; });
-    expect("scacco: file in chiaro e pubblico coincidono (la giusta è quella dichiarata)", flat.length === 420 && flat.every(function (q) { return byId[q.id] && E.isCorrect(byId[q.id], q.ok) && byId[q.id].q === q.q; }));
+    expect("scacco: file in chiaro e pubblico coincidono (la giusta è quella dichiarata)", flat.length === 480 && flat.every(function (q) { return byId[q.id] && E.isCorrect(byId[q.id], q.ok) && byId[q.id].q === q.q; }));
     expect("scacco: ogni domanda ha una fonte (link)", flat.every(function (q) { return /^https:\/\/\w+\.wikipedia\.org\/wiki\//.test(q.fonte); }));
     const pos = [0, 0, 0, 0]; flat.forEach(function (q) { pos[q.ok]++; });
     expect("scacco: la risposta giusta non è sempre nella stessa posizione", pos.every(function (n) { return n >= 70; }), pos.join("/"));
@@ -3622,8 +3622,24 @@ function testScacco() {
   /* slot e mazzetti disgiunti */
   const seen = {}; let overlap = 0;
   for (let s = 0; s < 30; s++) [1, 2, 3].forEach(function (b) { E.deckFor(bank, s, b, D).forEach(function (q) { if (seen[q.id]) overlap++; seen[q.id] = 1; }); });
-  expect("scacco: i 30 mazzetti (14 domande ciascuno) non hanno nemmeno una domanda in comune e coprono tutta la banca", overlap === 0 && Object.keys(seen).length === 420, overlap + " sovrapposte, " + Object.keys(seen).length);
-  expect("scacco: ogni mazzetto = 5 + 5 + 4", [0, 17, 29].every(function (s) { return E.deckFor(bank, s, 1, D).length === 5 && E.deckFor(bank, s, 2, D).length === 5 && E.deckFor(bank, s, 3, D).length === 4; }));
+  expect("scacco: i 30 mazzetti (16 domande ciascuno) non hanno nemmeno una domanda in comune e coprono tutta la banca", overlap === 0 && Object.keys(seen).length === 480, overlap + " sovrapposte, " + Object.keys(seen).length);
+  expect("scacco: ogni mazzetto = 5 + 7 + 4", [0, 17, 29].every(function (s) { return E.deckFor(bank, s, 1, D).length === 5 && E.deckFor(bank, s, 2, D).length === 7 && E.deckFor(bank, s, 3, D).length === 4; }));
+  /* Le 60 nuove domande del sacchetto 2 (t2-151…t2-210) si aggiungono in coda: le 5 domande originali di ogni mazzetto restano le stesse */
+  const isNew = function (q) { return Number(q.id.split("-")[1]) > 150; };
+  let blocksOk = true, newPerSlot = [];
+  for (let s2 = 0; s2 < 30; s2++) {
+    const d2 = E.deckFor(bank, s2, 2, D);
+    if (!(d2.length === 7 && d2.slice(0, 5).every(function (q) { return !isNew(q); }) && d2.slice(5).every(isNew))) blocksOk = false;
+    newPerSlot.push(d2.slice(5).map(function (q) { return q.id; }).join("+"));
+  }
+  expect("scacco: sacchetto 2 = 5 domande originali (stesse di prima) + 2 NUOVE in coda, per tutti i 30 mazzetti", blocksOk && new Set(newPerSlot).size === 30, blocksOk + " coppie nuove distinte: " + new Set(newPerSlot).size);
+  expect("scacco: config deckBlocks del sacchetto 2 = 150×5 + 60×2", D.deckBlocks && D.deckBlocks[2] && D.deckBlocks[2][0].size === 150 && D.deckBlocks[2][0].per === 5 && D.deckBlocks[2][1].size === 60 && D.deckBlocks[2][1].per === 2);
+  const plainNew = path.join(ROOT, "data/scacco_domande.json");
+  if (fs.existsSync(plainNew)) {
+    const pj = JSON.parse(fs.readFileSync(plainNew, "utf8"));
+    const nn = pj.sacchetto2.filter(function (q) { return q.nuova; });
+    expect("scacco: 60 domande nuove nel sacchetto 2, tutte con fonte Wikipedia", nn.length === 60 && nn.every(function (q) { return /^https:\/\/\w+\.wikipedia\.org\/wiki\//.test(q.fonte); }), String(nn.length));
+  }
   const names = []; for (let i = 0; i < 30; i++) names.push("Giocatrice" + i);
   const roster = {}; names.slice().sort(function (a, b) { return Core.hashString(Core.normalizeNickname(a)) - Core.hashString(Core.normalizeNickname(b)); }).forEach(function (n, i) { roster[String(Core.hashString(Core.normalizeNickname(n)))] = i; });
   const dR = Object.assign({}, D, { slotRoster: roster });
@@ -3725,21 +3741,21 @@ function testScacco() {
   const asked = [];
   for (let i = 0; i < 5; i++) asked.push(turn(st6, 1, false).id);
   expect("scacco: il sacchetto 1 si svuota dopo 5 domande (tutte diverse)", E.chooseBag(st6, bank, 1, 0, D) === null && new Set(asked).size === 5 && E.remaining(st6, bank, 1, D) === 0);
-  for (let i = 0; i < 5; i++) turn(st6, 2, false);
+  for (let i = 0; i < 7; i++) turn(st6, 2, false);
   for (let i = 0; i < 4; i++) turn(st6, 3, false);
-  expect("scacco: finite tutte le 14 domande → partita conclusa dove si trova", st6.complete === true && st6.endReason === "domande" && st6.log.length === 14);
+  expect("scacco: finite tutte le 16 domande → partita conclusa dove si trova", st6.complete === true && st6.endReason === "domande" && st6.log.length === 16);
   const st7 = E.createState(D, { playerName: "Consegna" }); E.setColor(st7, "verde", D);
   E.chooseBag(st7, bank, 2, 0, D);
   expect("scacco: durante una domanda non si consegna; dai sacchetti sì", E.surrender(st7) === false && (E.answer(st7, bank, -1, 30000), E.afterFeedback(st7, bank, D), E.surrender(st7) === true) && st7.endReason === "consegna");
   const saved = JSON.parse(JSON.stringify(st));
   expect("scacco: lo stato (posizione, buchi, vetri di fila, colore) sopravvive al salvataggio JSON", E.validState(saved) && saved.pos.r === st.pos.r && saved.color === "viola" && Object.keys(saved.holes).length === 1 && !E.validState({ engine: "bowling" }));
-  /* 30 giocatrici: domande mai condivise anche giocando tutte e 14 */
+  /* 30 giocatrici: domande mai condivise anche giocando tutte e 16 */
   const used = {}; let shared = 0;
   for (let i = 0; i < 30; i++) {
     const s = E.createState(dR, { playerName: names[i] }); E.setColor(s, "rosso", dR);
     for (let b = 1; b <= 3; b++) { let q; while ((q = E.chooseBag(s, bank, b, 0, dR))) { if (used[q.id]) shared++; used[q.id] = 1; E.answer(s, bank, -1, 99999); E.afterFeedback(s, bank, dR); } }
   }
-  expect("scacco: 30 giocatrici × 14 domande = 420 domande tutte diverse", shared === 0 && Object.keys(used).length === 420, "condivise=" + shared);
+  expect("scacco: 30 giocatrici × 16 domande = 480 domande tutte diverse", shared === 0 && Object.keys(used).length === 480, "condivise=" + shared);
   expect("scacco: pedina con contorno scuro per giallo/bianco e riflesso chiaro per il nero", /--pedina-bordo:#2a2235/.test(E.pawnStyle(D, "giallo")) && /--pedina-bordo:#2a2235/.test(E.pawnStyle(D, "bianco")) && /--pedina-luce:rgba\(255,255,255,\.75\)/.test(E.pawnStyle(D, "nero")) && /--pedina-bordo:#cfc6e6/.test(E.pawnStyle(D, "nero")));
 }
 

@@ -16,7 +16,7 @@
  * La mappa del vetro è diversa per ogni giocatrice (seme dal nickname) e c'è sempre un percorso sicuro.
  *
  * DOMANDE DIVERSE PER OGNI GIOCATRICE: come nel Bowling, ogni giocatrice ha uno «slot» (0–29) e ogni slot
- * ha un mazzetto privato: 5 domande nel sacchetto 1, 5 nel 2, 4 nel 3 (14 in tutto, 420 in banca).
+ * ha un mazzetto privato: 5 domande nel sacchetto 1, 7 nel 2, 4 nel 3 (16 in tutto, 480 in banca).
  * Se un sacchetto si svuota resta chiuso; se si svuotano tutti la partita finisce dove si trova la pedina.
  *
  * Classifica (nessuna modifica a Code.gs): RisposteEsatte = fila raggiunta (12 = torii), poi tempo netto.
@@ -205,9 +205,44 @@
     }
     return permCache[k];
   }
+  /**
+   * Blocchi di un sacchetto (data.deckBlocks[bag]): servono ad AGGIUNGERE domande in coda alla banca
+   * senza cambiare i mazzetti già assegnati. Ogni blocco: { size, per, seed? } — le domande
+   * dalla posizione offset a offset+size vengono mescolate con il proprio seme e divise in gruppi da «per».
+   * Sacchetto 2: blocco 1 = le 150 domande originali (5 a testa, come prima), blocco 2 = le 60 nuove (2 a testa).
+   */
+  function deckBlocks(data, bag) {
+    var b = opt(data, "deckBlocks");
+    var bl = b && (b[bag] || b[String(bag)]);
+    return (bl && bl.length) ? bl : null;
+  }
+  function permSeed(n, seedText) {
+    var k = "seed:" + seedText + ":" + n;
+    if (!permCache[k]) {
+      var idx = [];
+      for (var i = 0; i < n; i++) idx.push(i);
+      permCache[k] = Core.shuffle(idx, Core.mulberry32(Core.hashString(seedText)));
+    }
+    return permCache[k];
+  }
   /** Mazzetto privato dello slot per un sacchetto (le domande in ordine di pesca). */
   function deckFor(bank, slot, bag, data) {
-    var list = bagList(bank, bag), perm = bagPerm(list.length, bag), d = deckSize(data, bag), out = [];
+    var list = bagList(bank, bag), out = [];
+    var bl = deckBlocks(data, bag);
+    if (bl) {
+      var offset = 0;
+      for (var bi = 0; bi < bl.length; bi++) {
+        var size = Number(bl[bi].size), per = Number(bl[bi].per);
+        var pm = permSeed(size, bl[bi].seed || ("scacco-sacchetto-" + bag));
+        for (var j = 0; j < per; j++) {
+          var a = slot * per + j;
+          if (a < pm.length && offset + pm[a] < list.length) out.push(list[offset + pm[a]]);
+        }
+        offset += size;
+      }
+      return out;
+    }
+    var perm = bagPerm(list.length, bag), d = deckSize(data, bag);
     for (var k = 0; k < d; k++) {
       var at = slot * d + k;
       if (at < perm.length) out.push(list[perm[at]]);

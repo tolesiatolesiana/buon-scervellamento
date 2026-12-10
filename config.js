@@ -231,9 +231,11 @@ var BOWLING_REGOLE = {
 };
 
 /**
- * Scacco...Matto!! (18–20 dic). Le 420 domande stanno in data/scacco_domande.js (solo impronte delle risposte).
+ * Scacco...Matto!! (18–20 dic). Le 480 domande stanno in data/scacco_domande.js (solo impronte delle risposte).
  *  cols / rows:   7 colonne; rows = fila del torii (12). La partenza è la fila 0.
- *  deck:          domande per giocatrice in ogni sacchetto (5 + 5 + 4 = 14; banca 150/150/120 = 30 giocatrici)
+ *  deck:          domande per giocatrice in ogni sacchetto (5 + 7 + 4 = 16; banca 150/210/120 = 30 giocatrici)
+ *  deckBlocks:    sacchetto 2: le 150 domande originali restano divise 5 a testa come prima; le 60 nuove
+ *                 (in coda alla banca) si aggiungono 2 a testa. Così nessun mazzetto già assegnato cambia.
  *  limits:        secondi per rispondere per sacchetto
  *  glassPerRow:   tra questi numeri si estrae quanti vetri ha ogni fila (1–11): in media 1,8 su 7 ≈ 26%
  *  resetAfter:    vetri DI FILA che rimandano alla partenza
@@ -246,7 +248,13 @@ var SCACCO_REGOLE = {
   cols: 7,
   rows: 12,
   slots: 30,
-  deck: { 1: 5, 2: 5, 3: 4 },
+  deck: { 1: 5, 2: 7, 3: 4 },
+  deckBlocks: {
+    2: [
+      { size: 150, per: 5 },
+      { size: 60, per: 2, seed: "scacco-sacchetto-2-nuove" }
+    ]
+  },
   limits: { 1: 15, 2: 20, 3: 25 },
   glassPerRow: [1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3],
   resetAfter: 3,
@@ -411,7 +419,7 @@ window.PiattaformaConfig = {
       "Per muoverti scegli uno dei tre SACCHETTI ROSSI: il numero (1, 2 o 3) è quanti passi puoi fare. Il sacchetto si agita ed esce una domanda a scelta multipla su cinema, drama, anime e musica d'Asia: più alto il numero, più la domanda è difficile.",
       "Conto alla rovescia: 15 secondi per il sacchetto 1, 20 per il 2, 25 per il 3. Risposta giusta: si accendono le caselle che puoi raggiungere (avanti, di lato o in diagonale, mai indietro) e tocchi quella che vuoi. Sbagliata o tempo scaduto: la pedina resta ferma.",
       "Attenta al VETRO: alcune caselle sono di vetro e non si vedono finché non ci metti il piede. Il vetro si frantuma e cadi indietro di una fila. Tre vetri DI FILA (senza un atterraggio sicuro in mezzo) e ricominci dalla partenza. La mappa del vetro e le domande sono diverse per ogni giocatrice.",
-      "Hai 14 domande in tutto (5 nel sacchetto 1, 5 nel 2, 4 nel 3): quando un sacchetto è vuoto si chiude. Puoi fermarti e riprendere quando vuoi fino a domenica 20 alle 23:00 (stesso telefono o computer): la partita resta salvata.",
+      "Hai 16 domande in tutto (5 nel sacchetto 1, 7 nel 2, 4 nel 3): quando un sacchetto è vuoto si chiude. Puoi fermarti e riprendere quando vuoi fino a domenica 20 alle 23:00 (stesso telefono o computer): la partita resta salvata.",
       "In classifica: prima chi arriva al torii (in ordine di tempo netto), poi chi è arrivata più in alto (fila raggiunta), a parità il tempo netto più breve. Se non arrivi al torii premi «Consegna qui la partita» prima della chiusura, altrimenti il risultato non viene registrato."
     ],
     cruciverba: [
