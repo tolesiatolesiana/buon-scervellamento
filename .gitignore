@@ -5,3 +5,5 @@ node_modules/
 data/bowling_domande.json
 # domande di Scacco...Matto!! con le risposte in chiaro: NON pubblicare
 data/scacco_domande.json
+# indizi del Crittogramma con le risposte in chiaro e le fonti: NON pubblicare
+data/critto_indizi.json

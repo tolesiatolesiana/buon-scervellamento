@@ -13,6 +13,11 @@
  * Classifica: 1) frasi decifrate, 2) stelline, 3) a parità il MOMENTO di
  * conclusione (giorno e ora dell'ultima frase risolta + penalità aiuti).
  *
+ * Aiuto 💡: la lettera svelata diventa GIALLA e FISSA (bloccata: non si sovrascrive, non si
+ * cancella, sopravvive a ricarica e a «Controlla la frase»). Indizi sul drama: dal momento del
+ * «via» di ogni frase (q.started, un timestamp salvato nello stato) il primo dopo 1 minuto, poi
+ * uno al minuto; nel config sono offuscati come le frasi e non contengono mai il titolo.
+ *
  * Anti-copia: niente testo nel DOM per la frase (simboli = SVG, lettere
  * disegnate da un pseudo-elemento CSS), niente selezione / copia / incolla /
  * menu contestuale / trascinamento. Nel config le frasi sono offuscate.
@@ -107,6 +112,31 @@
     return out;
   }
 
+  /* ——— Indizi sul drama: testo UTF-16 offuscato (XOR con la chiave, 4 cifre esadecimali per carattere) ——— */
+
+  /** Offusca un indizio (serve a chi prepara il config, non al gioco). */
+  function encodeClue(plain, key) {
+    var k = String(key || KEY_DEFAULT);
+    var t = String(plain == null ? "" : plain);
+    var out = "";
+    for (var i = 0; i < t.length; i++) {
+      var v = t.charCodeAt(i) ^ k.charCodeAt(i % k.length);
+      out += ("0000" + v.toString(16)).slice(-4);
+    }
+    return out;
+  }
+
+  function decodeClue(hex, key) {
+    var k = String(key || KEY_DEFAULT);
+    var h = String(hex || "");
+    var out = "";
+    for (var i = 0; i + 3 < h.length; i += 4) {
+      var v = parseInt(h.substr(i, 4), 16) ^ k.charCodeAt((i / 4) % k.length);
+      out += String.fromCharCode(v);
+    }
+    return out;
+  }
+
   /* ——— Cifrario ——— */
 
   function seedBase(playerName, gameId) {
@@ -152,6 +182,7 @@
         index: i,
         plain: plain,
         dramaKey: q.dramaKey,
+        clues: (q.indizi || []).map(function (h) { return decodeClue(h, key); }),
         cipher: buildCipher(plain, Core.hashString(base + "|" + q.id))
       };
     });
@@ -195,6 +226,30 @@
 
   function canOpen(state, i) {
     return i >= 0 && i < state.q.length && i <= currentIndex(state);
+  }
+
+  /**
+   * Le lettere svelate dall'aiuto sono FISSE: se lo stato salvato ha una lettera bloccata mancante
+   * o diversa (stato vecchio, manomesso o danneggiato) la rimettiamo al suo posto. Restituisce
+   * quante ne ha ripristinate.
+   */
+  function enforceLocks(state, prep) {
+    var fixed = 0;
+    (state.q || []).forEach(function (q, i) {
+      if (!q) return;
+      if (!q.lock || typeof q.lock !== "object") q.lock = {};
+      if (!q.g || typeof q.g !== "object") q.g = {};
+      var p = prep[i];
+      if (!p) return;
+      Object.keys(q.lock).forEach(function (k) {
+        if (!q.lock[k]) return;
+        var right = p.cipher.letterOf[Number(k)];
+        if (!right) return;
+        if (q.g[k] !== right) { q.g[k] = right; fixed += 1; }
+        if (q.miss) delete q.miss[k];
+      });
+    });
+    return fixed;
   }
 
   function setLetter(state, i, sym, letter) {
@@ -362,6 +417,39 @@
     return { ok: true, letter: q.g[sym] };
   }
 
+  /* ——— Indizi sul drama (a tempo, calcolati dai timestamp: reggono ricarica e riapertura) ——— */
+
+  function clueRules(data) {
+    var first = data && data.indizioPrimoSec != null ? Number(data.indizioPrimoSec) : 60;
+    var every = data && data.indizioOgniSec != null ? Number(data.indizioOgniSec) : 60;
+    return {
+      firstMs: Math.max(0, isFinite(first) ? first : 60) * 1000,
+      everyMs: Math.max(1, isFinite(every) && every > 0 ? every : 60) * 1000
+    };
+  }
+
+  /** Quanti indizi della frase i sono già usciti: il primo dopo firstMs dal «via» (q.started), poi uno ogni everyMs. */
+  function cluesUnlocked(state, prep, data, i, now) {
+    var q = state.q[i];
+    var total = prep[i] && prep[i].clues ? prep[i].clues.length : 0;
+    if (!q || !q.started || !total) return 0;
+    var r = clueRules(data);
+    var el = (now == null ? root.Date.now() : now) - q.started - r.firstMs;
+    if (el < 0) return 0;
+    return Math.min(total, Math.floor(el / r.everyMs) + 1);
+  }
+
+  /** Momento in cui esce il prossimo indizio (null = sono usciti tutti o non c'è il «via»). */
+  function nextClueAt(state, prep, data, i, now) {
+    var q = state.q[i];
+    var total = prep[i] && prep[i].clues ? prep[i].clues.length : 0;
+    if (!q || !q.started || !total) return null;
+    var n = cluesUnlocked(state, prep, data, i, now);
+    if (n >= total) return null;
+    var r = clueRules(data);
+    return q.started + r.firstMs + n * r.everyMs;
+  }
+
   /* ——— Punteggio ——— */
 
   function scoreFromState(state, data, game) {
@@ -426,6 +514,9 @@
     var state = validState(ctx.savedState && ctx.savedState.engineState, data)
       ? ctx.savedState.engineState
       : createState(data, clock());
+    enforceLocks(state, prep);
+    var cluesOpen = true;
+    var flashClue = -1;
     var destroyed = false;
     var message = "";
     var dramaDraft = null;
@@ -487,7 +578,7 @@
           }
           var letter = q.solved ? c.ch : (q.g[c.sym] || "");
           var lit = q.solved || (q.ok && q.ok[c.sym]);
-          var cls = "cc" + (state.selected === c.sym && !q.solved ? " is-sel" : "") + (lit ? " is-ok" : "") + (q.lock[c.sym] ? " is-lock" : "") + (q.miss && q.miss[c.sym] && !lit ? " is-miss" : "") + (bad[c.sym] && !lit && !q.solved ? " is-bad" : "");
+          var cls = "cc" + (state.selected === c.sym && !q.solved ? " is-sel" : "") + (lit ? " is-ok" : "") + (q.lock[c.sym] ? " is-lock" : "") + (q.miss && q.miss[c.sym] && !lit && !q.lock[c.sym] ? " is-miss" : "") + (bad[c.sym] && !lit && !q.solved && !q.lock[c.sym] ? " is-bad" : "");
           return '<span class="' + cls + '" data-s="' + c.sym + '"><i class="cc-sym">' + symbolSvg(c.sym) +
             '</i><i class="cc-let" data-l="' + esc(letter) + '"></i></span>';
         }).join("") + "</span>";
@@ -500,7 +591,7 @@
       var bad = conflictSymbols(p, q);
       return p.cipher.symbols.map(function (s) {
         var lit = q.solved || (q.ok && q.ok[s]);
-        var cls = "lg" + (state.selected === s && !q.solved ? " is-sel" : "") + (bad[s] && !lit ? " is-bad" : "") + (q.lock[s] ? " is-lock" : "") + (lit ? " is-ok" : "") + (q.miss && q.miss[s] && !lit ? " is-miss" : "");
+        var cls = "lg" + (state.selected === s && !q.solved ? " is-sel" : "") + (bad[s] && !lit && !q.lock[s] ? " is-bad" : "") + (q.lock[s] ? " is-lock" : "") + (lit ? " is-ok" : "") + (q.miss && q.miss[s] && !lit && !q.lock[s] ? " is-miss" : "");
         var letter = q.solved ? p.cipher.letterOf[s] : (q.g[s] || "");
         return '<button type="button" class="' + cls + '" data-lg="' + s + '"' + (q.solved ? " disabled" : "") + ">" +
           '<i class="cc-sym">' + symbolSvg(s) + '</i><i class="cc-let" data-l="' + esc(letter) + '"></i></button>';
@@ -557,6 +648,54 @@
         "</div></div>";
     }
 
+    /* — indizi sul drama: elenco che cresce con il tempo (timestamp), compare solo finché il drama non è chiuso — */
+    function clueNextText(i) {
+      var at = nextClueAt(state, prep, data, i, clock());
+      if (at === null) return "sono usciti tutti";
+      return "prossimo tra " + mmss(at - clock());
+    }
+
+    function cluesHtml(i) {
+      var q = state.q[i];
+      var all = prep[i].clues || [];
+      if (!all.length || q.done) return "";
+      var n = cluesUnlocked(state, prep, data, i, clock());
+      var r = clueRules(data);
+      var items = all.slice(0, n).map(function (t, k) {
+        return '<li' + (k === flashClue ? ' class="is-new"' : "") + ">" + esc(t) + "</li>";
+      }).join("");
+      return '<details class="crit-clues" id="crit-clues"' + (cluesOpen ? " open" : "") + ">" +
+        '<summary><span class="crit-clues-t">🔎 Indizi sul drama</span> <span class="crit-clues-n" id="crit-clues-n">' + n + "/" + all.length + "</span>" +
+        ' <span class="crit-clues-next" id="crit-clues-next">' + esc(clueNextText(i)) + "</span></summary>" +
+        '<ol class="crit-clues-list" id="crit-clues-list" aria-live="polite">' + items + "</ol>" +
+        (n === 0 ? '<p class="crit-clues-empty" id="crit-clues-empty">Gli indizi sul drama compaiono uno alla volta: il primo dopo ' + penaltyLabel(r.firstMs) + " dal via di questa frase, poi uno ogni " + penaltyLabel(r.everyMs) + ".</p>" : "") +
+        "</details>";
+    }
+
+    function bindClues() {
+      var d = container.querySelector("#crit-clues");
+      if (d) d.addEventListener("toggle", function () { cluesOpen = !!d.open; });
+    }
+
+    /** Ogni secondo: aggiorna il conto alla rovescia e, quando esce un indizio nuovo, lo aggiunge all'elenco. */
+    function updateClues() {
+      var i = viewIndex();
+      var box = container.querySelector("#crit-clues");
+      if (!box || state.q[i].done) return;
+      var n = cluesUnlocked(state, prep, data, i, clock());
+      var list = container.querySelector("#crit-clues-list");
+      if (list && list.children.length !== n) {
+        flashClue = n - 1;
+        box.outerHTML = cluesHtml(i);
+        flashClue = -1;
+        bindClues();
+        return;
+      }
+      var nx = container.querySelector("#crit-clues-next");
+      var txt = clueNextText(i);
+      if (nx && nx.textContent !== txt) nx.textContent = txt;
+    }
+
     function helpLabel(i) {
       var ready = helpReadyAt(state, data, i);
       var r = helpRules(data);
@@ -590,9 +729,10 @@
             '<p class="crit-kicker">Frase ' + (i + 1) + " di " + state.q.length +
               (q.solved ? " · decifrata ✔" : "") + "</p>" +
             '<div class="crit-phrase" id="crit-phrase" role="img" aria-label="Frase cifrata a simboli">' + phraseHtml(i) + "</div>" +
+            cluesHtml(i) +
             (q.solved
               ? ""
-              : '<p class="crit-tip">Tocca un simbolo, poi scegli la lettera: <strong>sopra resta sempre il simbolo</strong>, sotto compare la lettera che hai scelto. Quando premi «Controlla la frase», le lettere giuste si illuminano di verde e restano verdi. Gli accenti non ci sono (è = E, già = GIA).</p>' +
+              : '<p class="crit-tip">Tocca un simbolo, poi scegli la lettera: <strong>sopra resta sempre il simbolo</strong>, sotto compare la lettera che hai scelto. Quando premi «Controlla la frase», le lettere giuste si illuminano di verde e restano verdi. Le lettere svelate con l\'aiuto 💡 diventano <strong>gialle</strong> e restano fisse: non si cambiano né si cancellano. Gli accenti non ci sono (è = E, già = GIA).</p>' +
                 '<div class="crit-legend" id="crit-legend" aria-label="Tabella simboli e lettere scelte">' + legendHtml(i) + "</div>" +
                 '<div class="crit-keys" id="crit-keys">' + keysHtml(i) + "</div>" +
                 '<div class="crit-actions">' +
@@ -605,6 +745,7 @@
         "</div>";
       var board = container.querySelector(".crit");
       bind(board);
+      bindClues();
       scheduleTick();
     }
 
@@ -625,13 +766,13 @@
       if (q.solved) return;
       if (state.selected == null) { setMsg("Prima tocca un simbolo."); return; }
       if (letter === "DEL") {
-        if (q.lock[state.selected]) { setMsg("Quella lettera te l'ha svelata l'aiuto: non si cambia."); return; }
+        if (q.lock[state.selected]) { setMsg("Quella lettera è gialla: te l'ha svelata l'aiuto, resta fissa."); return; }
         clearLetter(state, i, state.selected);
         message = "";
         afterChange();
         return;
       }
-      if (q.lock[state.selected]) { setMsg("Quella lettera te l'ha svelata l'aiuto: non si cambia."); return; }
+      if (q.lock[state.selected]) { setMsg("Quella lettera è gialla: te l'ha svelata l'aiuto, resta fissa."); return; }
       setLetter(state, i, state.selected, letter);
       message = "";
       var nxt = nextUnassigned(i, state.selected);
@@ -688,7 +829,7 @@
         return;
       }
       var r = helpRules(data);
-      message = "Svelata la lettera " + res.letter + ": +" + penaltyLabel(r.penaltyMs) + " sul tuo momento di conclusione.";
+      message = "Svelata la lettera " + res.letter + " (gialla e fissa): +" + penaltyLabel(r.penaltyMs) + " sul tuo momento di conclusione.";
       var nxt = nextUnassigned(i, state.selected);
       if (nxt != null) state.selected = nxt;
       afterChange();
@@ -792,14 +933,16 @@
     function scheduleTick() {
       if (tickId) { root.clearInterval(tickId); tickId = null; }
       var i = viewIndex();
-      if (state.q[i].solved) return;
+      if (state.q[i].done) return;
       tickId = root.setInterval(function () {
         if (destroyed) return;
         var btn = container.querySelector("#crit-help");
-        if (!btn) return;
-        var hl = helpLabel(viewIndex());
-        if (btn.textContent !== hl.text) btn.textContent = hl.text;
-        btn.disabled = !hl.enabled;
+        if (btn) {
+          var hl = helpLabel(viewIndex());
+          if (btn.textContent !== hl.text) btn.textContent = hl.text;
+          btn.disabled = !hl.enabled;
+        }
+        updateClues();
       }, 1000);
     }
 
@@ -847,6 +990,12 @@
     checkPhrase: checkPhrase,
     markChecked: markChecked,
     penaltyLabel: penaltyLabel,
+    encodeClue: encodeClue,
+    decodeClue: decodeClue,
+    enforceLocks: enforceLocks,
+    clueRules: clueRules,
+    cluesUnlocked: cluesUnlocked,
+    nextClueAt: nextClueAt,
     guessDrama: guessDrama,
     skipDrama: skipDrama,
     dramaTitle: dramaTitle,

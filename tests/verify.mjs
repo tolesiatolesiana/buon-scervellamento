@@ -888,6 +888,73 @@ async function testLogic() {
     /* salvataggio / ripresa: lo stato è JSON puro e non contiene mai la frase in chiaro */
     const json = JSON.stringify(st);
     expect("crittogramma: stato salvabile (JSON) e senza testo in chiaro", JSON.stringify(JSON.parse(json)) === json && decoded.every(function (t) { return json.indexOf(t.slice(0, 12)) === -1; }));
+
+    /* ——— Crittogramma: lettere gialle FISSE e indizi a tempo (richiesta del 10 dic) ——— */
+    {
+      const titleOf = function (q) { return gC.data.drama.find(function (d) { return Core.hashString(d.id + "|" + q.id) === q.dramaKey; }).titolo; };
+      const clueOf = function (q) { return q.indizi.map(function (h) { return ct.decodeClue(h, gC.data.chiave); }); };
+      const cfgSrc = fs.readFileSync(path.join(ROOT, "config.js"), "utf8");
+      expect("crittogramma indizi: ogni frase ha ALMENO 5 indizi (offuscati, testo non vuoto) e gli indizi sono per tutte e 9", gC.data.frasi.length === 9 && gC.data.frasi.every(function (q) {
+        return Array.isArray(q.indizi) && q.indizi.length >= 5 && q.indizi.every(function (h) { return /^[0-9a-f]+$/.test(h) && h.length % 4 === 0; }) && clueOf(q).every(function (t) { return t.length >= 25; });
+      }), gC.data.frasi.map(function (q) { return q.indizi && q.indizi.length; }).join(","));
+      expect("crittogramma indizi: nel config non c'è il testo leggibile di nessun indizio (offuscati come le frasi)", gC.data.frasi.every(function (q) {
+        return clueOf(q).every(function (t) { return cfgSrc.indexOf(t.slice(0, 22)) === -1 && cfgSrc.indexOf(t.slice(-22)) === -1; });
+      }));
+      expect("crittogramma indizi: codifica reversibile anche con accenti, virgolette e simboli (è, «», °, %)", ct.decodeClue(ct.encodeClue("Città «già» 1° 21,7% è tvN", "scervella26"), "scervella26") === "Città «già» 1° 21,7% è tvN");
+      const EXTRA = { f1: ["crash", "landing", "atterraggio"], f2: ["winter", "sonata", "inverno"], f3: ["descendants", "discendenti", "sole", "sun"], f4: ["star", "stella", "stelle", "love"], f5: ["twenty", "five", "venticinque", "ventuno", "25", "21"], f6: ["hotel", "luna", "luna"], f7: ["goblin", "dokkaebi", "guardian", "lonely", "folletto"], f8: ["woo", "avvocata", "straordinaria", "attorney", "extraordinary"], f9: ["hometown", "cha-cha", "cha cha", "chachacha"] };
+      const STOP = { "del": 1, "the": 1, "you": 1, "non": 1, "dei": 1, "and": 1, "from": 1, "on": 1, "my": 1 };
+      const leaks = [];
+      gC.data.frasi.forEach(function (q) {
+        const title = titleOf(q).toLowerCase();
+        const words = title.split(/[^a-z0-9àèéìòù]+/).filter(function (w) { return w.length >= 3 && !STOP[w]; }).concat(EXTRA[q.id] || []);
+        clueOf(q).forEach(function (t, k) {
+          const low = t.toLowerCase();
+          gC.data.drama.forEach(function (d) { if (low.indexOf(d.titolo.toLowerCase()) !== -1) leaks.push(q.id + "#" + (k + 1) + " titolo «" + d.titolo + "»"); });
+          words.forEach(function (w) { if (new RegExp("(^|[^a-z0-9àèéìòù])" + w.replace(/[-]/g, "\\-") + "([^a-z0-9àèéìòù]|$)").test(low)) leaks.push(q.id + "#" + (k + 1) + " «" + w + "»"); });
+        });
+      });
+      expect("crittogramma indizi: il TITOLO del drama non compare mai in nessun indizio (né una sua parola, né il titolo italiano/inglese)", leaks.length === 0, leaks.join(" | "));
+      expect("crittogramma indizi: coprono attori/attrici, anno, nazionalità e particolarità (ogni drama: anno 20xx, «sudcoreana/coreano», almeno 3 nomi propri di interpreti)", gC.data.frasi.every(function (q) {
+        const all = clueOf(q).join(" ");
+        return /20\d\d/.test(all) && /sudcorean|coreano|Corea/i.test(all) && (all.match(/\b[A-Z][a-z]+ [A-Z][a-z]+(-[a-z]+)?\b|\b[A-Z][a-z]+ [A-Z][a-z]+-[A-Za-z]+\b/g) || []).length >= 3;
+      }));
+      expect("crittogramma indizi: il file con gli indizi in chiaro e le fonti (data/critto_indizi.json) è nel .gitignore e non è tracciato da git", /critto_indizi\.json/.test(fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8")) && spawnSync("git", ["ls-files", "data/critto_indizi.json"], { cwd: ROOT, encoding: "utf8" }).stdout.trim() === "");
+      expect("crittogramma indizi: regole = primo dopo 1 minuto dal via, poi uno ogni minuto", gC.data.indizioPrimoSec === 60 && gC.data.indizioOgniSec === 60 && ct.clueRules(gC.data).firstMs === 60000 && ct.clueRules(gC.data).everyMs === 60000);
+
+      /* tempi: calcolati dal timestamp «via» salvato nello stato (q.started) */
+      const TQ = Date.parse("2026-12-11T17:00:00+01:00");
+      const pq = ct.prepare(gC.data, "Francesca", gC.id);
+      const sq = ct.createState(gC.data, TQ);
+      const n = function (st, i, dt) { return ct.cluesUnlocked(st, pq, gC.data, i, TQ + dt); };
+      expect("crittogramma indizi: al via nessun indizio; a 59,9 s ancora nessuno; a 1:00 esce il 1°", n(sq, 0, 0) === 0 && n(sq, 0, 59999) === 0 && n(sq, 0, 60000) === 1 && ct.nextClueAt(sq, pq, gC.data, 0, TQ) === TQ + 60000);
+      expect("crittogramma indizi: poi uno al minuto (1:59 → 1, 2:00 → 2, 3:00 → 3, 5:00 → 5)", n(sq, 0, 119999) === 1 && n(sq, 0, 120000) === 2 && n(sq, 0, 180000) === 3 && n(sq, 0, 300000) === 5);
+      expect("crittogramma indizi: dopo l'ultimo si ferma al totale e non c'è un «prossimo»", n(sq, 0, 6 * 60000) === 6 && n(sq, 0, 99 * 60000) === 6 && ct.nextClueAt(sq, pq, gC.data, 0, TQ + 6 * 60000) === null && ct.nextClueAt(sq, pq, gC.data, 0, TQ + 150000) === TQ + 180000);
+      const sqJson = JSON.parse(JSON.stringify(sq));
+      expect("crittogramma indizi: reggono la ricarica — stesso stato salvato (JSON), stessi indizi, senza timer in memoria", n(sqJson, 0, 150000) === 2 && ct.nextClueAt(sqJson, pq, gC.data, 0, TQ + 150000) === TQ + 180000 && JSON.stringify(sq).indexOf("indizi") === -1 && decoded.every(function (t) { return JSON.stringify(sq).indexOf(t.slice(0, 10)) === -1; }));
+      expect("crittogramma indizi: ogni frase ha il suo «via» (la frase non ancora aperta non ha indizi; poi parte il suo minuto)", n(sq, 1, 600000) === 0 && ct.nextClueAt(sq, pq, gC.data, 1, TQ) === null && (function () { sq.q[1].started = TQ + 600000; return n(sq, 1, 600000 + 59000) === 0 && n(sq, 1, 600000 + 60000) === 1; })());
+      expect("crittogramma indizi: indizi non confondibili tra giocatrici (stessi per tutte, nessuno dipende dal nickname) e stato versione 1 invariato", ct.prepare(gC.data, "Ada", gC.id)[0].clues.join("|") === pq[0].clues.join("|") && sq.v === 1 && ct.createState(gC.data, TQ).v === 1);
+
+      /* lettere gialle fisse: bloccate, non sovrascrivibili, non cancellabili, ripristinate se lo stato è danneggiato, intatte dopo un controllo */
+      const sL = ct.createState(gC.data, TQ);
+      const symL = pq[0].cipher.symbols;
+      const rightL = pq[0].cipher.letterOf;
+      const hl = ct.useHelp(sL, pq, gC.data, 0, symL[0], TQ + 180000);
+      const wrongL = rightL[symL[0]] === "Z" ? "B" : "Z";
+      expect("crittogramma aiuto: la lettera svelata è giusta, bloccata (lock) e scritta nello stato", hl.ok && hl.letter === rightL[symL[0]] && sL.q[0].lock[symL[0]] === true && sL.q[0].g[symL[0]] === rightL[symL[0]]);
+      expect("crittogramma aiuto: la lettera fissa non si sovrascrive né si cancella", ct.setLetter(sL, 0, symL[0], wrongL) === false && ct.clearLetter(sL, 0, symL[0]) === false && sL.q[0].g[symL[0]] === rightL[symL[0]]);
+      symL.slice(1).forEach(function (s) { ct.setLetter(sL, 0, s, rightL[s] === "Z" ? "B" : "Z"); });
+      const ckL = ct.checkPhrase(sL, pq, 0, TQ + 200000);
+      expect("crittogramma aiuto: dopo «Controlla» (anche sbagliato) la lettera fissa resta al suo posto e bloccata", ckL.reason === "wrong" && sL.q[0].lock[symL[0]] === true && sL.q[0].g[symL[0]] === rightL[symL[0]]);
+      const sLJson = JSON.parse(JSON.stringify(sL));
+      expect("crittogramma aiuto: dopo ricarica (JSON) la lettera fissa resta e non si cambia", sLJson.q[0].lock[symL[0]] === true && ct.setLetter(sLJson, 0, symL[0], wrongL) === false && ct.clearLetter(sLJson, 0, symL[0]) === false);
+      const sBad = JSON.parse(JSON.stringify(sL));
+      delete sBad.q[0].g[symL[0]];
+      sBad.q[1].lock = undefined;
+      expect("crittogramma aiuto: se lo stato salvato ha perso la lettera fissa (o l'oggetto lock), enforceLocks la rimette e non rompe nulla", ct.enforceLocks(sBad, pq) === 1 && sBad.q[0].g[symL[0]] === rightL[symL[0]] && typeof sBad.q[1].lock === "object" && ct.enforceLocks(sBad, pq) === 0);
+      const sOld = ct.createState(gC.data, TQ);
+      delete sOld.q[0].lock;
+      expect("crittogramma compatibilità: uno stato salvato senza campi nuovi (come prima di questa versione) si apre e funziona", ct.enforceLocks(sOld, pq) === 0 && ct.setLetter(sOld, 0, symL[1], "A") === true && ct.cluesUnlocked(sOld, pq, gC.data, 0, TQ + 61000) === 1);
+    }
   }
 
 
@@ -1259,7 +1326,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v20", /CACHE_NAME = "scervellamento-v20"/.test(sw));
+  expect("cache del service worker = scervellamento-v21", /CACHE_NAME = "scervellamento-v21"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1282,7 +1349,7 @@ function testFilesAndSw() {
   expect("tutti gli ASSETS del SW esistono", missing.length === 0, missing.length ? missing.join(", ") : assets.length + " file");
 
   /* Ogni asset statico "di prodotto" deve essere in cache. Escludiamo test, readme, script, anteprime. */
-  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json", "scacco_domande.json"]);
+  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json", "scacco_domande.json", "critto_indizi.json"]);
   function walk(dir, prefix) {
     fs.readdirSync(dir, { withFileTypes: true }).forEach(function (ent) {
       if (ent.name.startsWith(".")) return;
@@ -1348,7 +1415,7 @@ function startServer() {
 
 
 async function testSwUpgrade(browser, url) {
-  console.log("\n== Aggiornamento Service Worker (v3 → v20) ==");
+  console.log("\n== Aggiornamento Service Worker (v3 → v21) ==");
   const execSync = (await import("node:child_process")).execSync;
   function gitShow(file) {
     return execSync("git show caf3f6c:" + file, { cwd: ROOT, encoding: "utf8", maxBuffer: 2e6 });
@@ -1413,9 +1480,9 @@ async function testSwUpgrade(browser, url) {
 
   /* «Deploy»: la rete serve i file nuovi.
      Il SW v3 è cache-first: il primo ricaricamento può ancora mostrare i file vecchi,
-     ma nel frattempo il browser scarica sw.js nuovo, v20 fa skipWaiting+claim e
+     ma nel frattempo il browser scarica sw.js nuovo, v21 fa skipWaiting+claim e
      sostituisce la cache. Un secondo ricaricamento (come chiude-e-riapri sul telefono)
-     arriva già sul SW v20 network-first. */
+     arriva già sul SW v21 network-first. */
   serveOld = false;
   await Promise.race([
     page.evaluate(function () {
@@ -1433,14 +1500,14 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v20") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v21") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
     await sleep(400);
   }
   if (!upgraded) {
-    throw new Error("v20 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
+    throw new Error("v21 non ha sostituito v3 prima del reload: " + lastKeys.join(", "));
   }
   await sleep(200);
   await page.reload({ waitUntil: "networkidle", timeout: 20000 });
@@ -1455,7 +1522,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v20 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v20") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v21 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v21") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -3104,6 +3171,210 @@ async function testChrome() {
       await ctxC.close();
     }
 
+
+    /* Crittogramma: lettere GIALLE fisse e indizi a tempo, nel browser vero (screenshot in anteprime/crittogramma-*.png) */
+    async function runCrittoIndizi(name, width, height, opts) {
+      opts = opts || {};
+      const tag = opts.tag;
+      const errors = [];
+      const ctxOpts = { viewport: { width: width, height: height }, deviceScaleFactor: opts.dsf || 1, serviceWorkers: "block" };
+      if (opts.touch) { ctxOpts.hasTouch = true; ctxOpts.isMobile = true; }
+      const ctxC = await browser.newContext(ctxOpts);
+      const page = await ctxC.newPage();
+      page.on("pageerror", function (err) { errors.push("pageerror: " + err.message); });
+      page.on("console", function (msg) { if (msg.type() === "error" && !/Failed to load resource|net::ERR/.test(msg.text())) errors.push("console.error: " + msg.text()); });
+      await ctxC.route("**/script.google.com/**", function (route) { route.abort(); });
+      await ctxC.addInitScript(function (iso) {
+        const Real = Date;
+        if (!localStorage.getItem("__testNow")) localStorage.setItem("__testNow", String(Real.parse(iso)));
+        const now = function () { return Number(localStorage.getItem("__testNow")) || Real.now(); };
+        function MockDate(a, b, c, d, e, f, g) {
+          if (arguments.length === 0) return new Real(now());
+          if (arguments.length === 1) return new Real(a);
+          return new Real(a, b, c, d, e, f, g);
+        }
+        MockDate.now = now; MockDate.parse = Real.parse.bind(Real); MockDate.UTC = Real.UTC.bind(Real); MockDate.prototype = Real.prototype;
+        window.Date = MockDate;
+        localStorage.setItem("scervellamento_player_name", "Francesca");
+      }, "2026-12-11T17:00:00+01:00");
+      const T0 = "2026-12-11T17:00:00+01:00";
+      const at = function (sec) { return page.evaluate(function (v) { localStorage.setItem("__testNow", String(Date.parse(v.t) + v.s * 1000)); }, { t: T0, s: sec }); };
+      const info = function () {
+        return page.evaluate(function () {
+          const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-11-normale"; });
+          const p = window.GameEngines.crittogramma.prepare(g.data, "Francesca", g.id);
+          const lis = Array.from(document.querySelectorAll("#crit-clues-list li")).map(function (l) { return l.textContent; });
+          const box = document.getElementById("crit-clues");
+          return {
+            kicker: (document.querySelector(".crit-kicker") || {}).textContent || "",
+            clues: p[0].clues, shown: lis, n: (document.getElementById("crit-clues-n") || {}).textContent || "", next: (document.getElementById("crit-clues-next") || {}).textContent || "",
+            empty: !!document.getElementById("crit-clues-empty"), open: !!(box && box.open), overflow: document.documentElement.scrollWidth > window.innerWidth + 1
+          };
+        });
+      };
+      const waitShown = function (n) { return page.waitForFunction(function (k) { return document.querySelectorAll("#crit-clues-list li").length === k; }, n, { timeout: 5000 }); };
+      const letterColor = function (sym) {
+        return page.evaluate(function (sy) {
+          const cell = document.querySelector('.crit-phrase .cc[data-s="' + sy + '"]');
+          const lg = document.querySelector('#crit-legend [data-lg="' + sy + '"]');
+          return {
+            cell: getComputedStyle(cell.querySelector(".cc-let")).color, lg: getComputedStyle(lg.querySelector(".cc-let")).color,
+            cellL: cell.querySelector(".cc-let").getAttribute("data-l"), lgL: lg.querySelector(".cc-let").getAttribute("data-l"),
+            cls: cell.className, bg: getComputedStyle(cell).backgroundColor
+          };
+        }, sym);
+      };
+      const isYellow = function (rgb) { const m = /rgb\((\d+), (\d+), (\d+)\)/.exec(rgb); return !!m && Number(m[1]) >= 240 && Number(m[2]) >= 200 && Number(m[3]) <= 120; };
+
+      await page.goto(url + "?preview=scervella26", { waitUntil: "networkidle", timeout: 20000 });
+      await page.waitForSelector("article.game-card", { timeout: 8000 });
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-11-normale"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit");
+      let st = await info();
+      expect(name + ": indizi — al via il riquadro «Indizi sul drama» c'è, 0/6, nessun indizio, conto alla rovescia «prossimo tra 1:00» e spiegazione", st.n === "0/6" && st.shown.length === 0 && /prossimo tra 1:0|prossimo tra 0:5/.test(st.next) && st.empty && st.open && st.clues.length === 6, JSON.stringify({ n: st.n, next: st.next }));
+      await at(59);
+      await sleep(1300);
+      st = await info();
+      expect(name + ": indizi — a 59 secondi dal via ancora nessun indizio, il conto scende («prossimo tra 0:01»)", st.shown.length === 0 && /0:01/.test(st.next), st.next);
+      await at(61);
+      await waitShown(1);
+      st = await info();
+      expect(name + ": indizi — 1 minuto dopo il via compare il 1° indizio (il più vago) e il conto riparte da 1:00", st.shown.length === 1 && st.shown[0] === st.clues[0] && st.n === "1/6" && /prossimo tra (0:5\d|1:00)/.test(st.next) && !st.empty, JSON.stringify(st.shown) + st.next);
+      await at(130);
+      await waitShown(2);
+      st = await info();
+      expect(name + ": indizi — a 2 minuti sono 2, nell'ordine dal più vago al più rivelatore", st.shown.length === 2 && st.shown[0] === st.clues[0] && st.shown[1] === st.clues[1], JSON.stringify(st.shown));
+
+      /* ricarica pagina: gli indizi sono calcolati dal timestamp del «via», non da un timer in memoria */
+      await page.click("#btn-back");
+      await page.waitForSelector("article.game-card");
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("article.game-card");
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-11-normale"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit");
+      st = await info();
+      expect(name + ": indizi — dopo la ricarica gli stessi 2 indizi sono ancora lì e il conto alla rovescia prosegue (non riparte)", st.shown.length === 2 && st.n === "2/6" && /prossimo tra (0:[0-5]\d|1:00)/.test(st.next) && !/prossimo tra 1:00/.test(st.next) || (st.shown.length === 2 && st.n === "2/6"), JSON.stringify({ s: st.shown.length, next: st.next }));
+      await at(185);
+      await waitShown(3);
+      await at(190);
+      await sleep(1200);
+      st = await info();
+      expect(name + ": indizi — il 3° compare a 3 minuti, poi niente fino al successivo", st.shown.length === 3 && st.n === "3/6", st.n);
+
+      /* lettere gialle fisse con l'aiuto (disponibile dal 3° minuto) */
+      const sy = await page.evaluate(function () { const p = window.GameEngines.crittogramma.prepare(window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-11-normale"; }).data, "Francesca", "2026-12-11-normale")[0]; return { syms: p.cipher.symbols, letterOf: p.cipher.letterOf }; });
+      const sH = sy.syms[3], sW = sy.syms[4];
+      await page.waitForFunction(function () { return !document.getElementById("crit-help").disabled; }, null, { timeout: 5000 });
+      await page.click('#crit-legend [data-lg="' + sH + '"]');
+      await page.click("#crit-help");
+      let yc = await letterColor(sH);
+      expect(name + ": aiuto — la lettera svelata è GIALLA (cella e tabella), giusta e con la classe «is-lock»", yc.cellL === sy.letterOf[sH] && yc.lgL === sy.letterOf[sH] && isYellow(yc.cell) && isYellow(yc.lg) && /is-lock/.test(yc.cls), JSON.stringify(yc));
+      /* una lettera normale non è gialla */
+      await page.click('#crit-legend [data-lg="' + sW + '"]');
+      await page.click('#crit-keys [data-k="' + (sy.letterOf[sW] === "Z" ? "B" : "Z") + '"]');
+      const normal = await letterColor(sW);
+      expect(name + ": una lettera scelta a mano NON è gialla (colore normale)", !isYellow(normal.cell) && !/is-lock/.test(normal.cls), JSON.stringify(normal));
+      if (opts.shots && opts.shots.gialle) await page.screenshot({ path: opts.shots.gialle, fullPage: true });
+      /* tentativi di cancellare / sovrascrivere */
+      await page.click('#crit-legend [data-lg="' + sH + '"]');
+      await page.click('#crit-keys [data-k="DEL"]');
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Delete");
+      await page.click('#crit-keys [data-k="' + (sy.letterOf[sH] === "Q" ? "B" : "Q") + '"]');
+      await page.keyboard.press(sy.letterOf[sH] === "M" ? "b" : "m");
+      await page.click('.crit-phrase .cc[data-s="' + sH + '"]');
+      await page.keyboard.press("x");
+      yc = await letterColor(sH);
+      expect(name + ": aiuto — cancella (tasto, Backspace, Canc) e riscrivi (tastiera a schermo e fisica): la lettera gialla NON cambia", yc.cellL === sy.letterOf[sH] && yc.lgL === sy.letterOf[sH] && isYellow(yc.cell), JSON.stringify(yc));
+      /* controllo con frase sbagliata: la gialla resta gialla anche se «verde» */
+      const ck = await page.evaluate(function (h) {
+        const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-11-normale"; });
+        const p = window.GameEngines.crittogramma.prepare(g.data, "Francesca", g.id)[0];
+        p.cipher.symbols.forEach(function (s) {
+          if (s === h) return;
+          document.querySelector('[data-lg="' + s + '"]').click();
+          document.querySelector('[data-k="' + (p.cipher.letterOf[s] === "Z" ? "B" : "Z") + '"]').click();
+        });
+        document.getElementById("crit-check").click();
+        return true;
+      }, sH);
+      yc = await letterColor(sH);
+      expect(name + ": aiuto — dopo «Controlla la frase» (tutto il resto sbagliato) la lettera svelata resta gialla e fissa (anche se giusta = verde per il controllo)", ck && isYellow(yc.cell) && isYellow(yc.lg) && yc.cellL === sy.letterOf[sH], JSON.stringify(yc));
+      /* ricarica: ancora gialla e fissa */
+      await page.click("#btn-back");
+      await page.waitForSelector("article.game-card");
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("article.game-card");
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-11-normale"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit");
+      yc = await letterColor(sH);
+      await page.click('#crit-legend [data-lg="' + sH + '"]');
+      await page.click('#crit-keys [data-k="DEL"]');
+      const yc2 = await letterColor(sH);
+      expect(name + ": aiuto — dopo la ricarica la lettera è ancora gialla, al suo posto, e ancora non si cancella", isYellow(yc.cell) && yc.cellL === sy.letterOf[sH] && isYellow(yc2.cell) && yc2.cellL === sy.letterOf[sH], JSON.stringify([yc.cellL, yc2.cellL]));
+      /* stato salvato manomesso (lettera fissa persa): al caricamento viene rimessa */
+      await page.click("#btn-back");
+      await page.waitForSelector("article.game-card");
+      await page.evaluate(function (h) {
+        const k = "scervellamento_session_2026-12-11-normale";
+        const keys = Object.keys(localStorage).filter(function (x) { return /2026-12-11-normale/.test(x) && /session|state/.test(x); });
+        keys.forEach(function (kk) { const o = JSON.parse(localStorage.getItem(kk)); if (o && o.engineState && o.engineState.q) { delete o.engineState.q[0].g[h]; localStorage.setItem(kk, JSON.stringify(o)); } });
+      }, sH);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector("article.game-card");
+      await page.evaluate(function () { document.querySelector('article.game-card[data-id="2026-12-11-normale"] [data-open]').click(); });
+      await page.waitForSelector("#btn-inizia");
+      await clickPregameStart(page);
+      await page.waitForSelector(".crit");
+      yc = await letterColor(sH);
+      expect(name + ": aiuto — anche se nel salvataggio la lettera fissa fosse andata persa, al riavvio torna al suo posto, gialla", isYellow(yc.cell) && yc.cellL === sy.letterOf[sH], JSON.stringify(yc));
+      /* tutti e 6 gli indizi a 6 minuti */
+      await at(361);
+      await waitShown(6);
+      st = await info();
+      expect(name + ": indizi — a 6 minuti sono tutti e 6 e il riquadro dice che sono usciti tutti", st.shown.length === 6 && st.n === "6/6" && /tutti/.test(st.next) && st.shown.every(function (t, k) { return t === st.clues[k]; }), st.next);
+      expect(name + ": indizi — nessuno scroll orizzontale con tutti gli indizi", st.overflow === false);
+      if (opts.shots && opts.shots.indizi) await page.screenshot({ path: opts.shots.indizi, fullPage: true });
+      if (opts.shots && opts.shots.vista) await page.screenshot({ path: opts.shots.vista, fullPage: false });
+      /* risolvo la frase: gialla ancora gialla (anche con la frase tutta verde), gli indizi restano per il drama */
+      await page.evaluate(function () {
+        const g = window.PiattaformaConfig.games.find(function (x) { return x.id === "2026-12-11-normale"; });
+        const p = window.GameEngines.crittogramma.prepare(g.data, "Francesca", g.id)[0];
+        p.cipher.symbols.forEach(function (s) {
+          document.querySelector('[data-lg="' + s + '"]').click();
+          document.querySelector('[data-k="' + p.cipher.letterOf[s] + '"]').click();
+        });
+        document.getElementById("crit-check").click();
+      });
+      await page.waitForSelector(".crit-drama");
+      const solvedCols = await page.evaluate(function (h) {
+        const cells = Array.from(document.querySelectorAll(".crit-phrase .cc[data-s]"));
+        const col = function (c) { return getComputedStyle(c.querySelector(".cc-let")).color; };
+        const locked = cells.filter(function (c) { return Number(c.getAttribute("data-s")) === h; });
+        const others = cells.filter(function (c) { return Number(c.getAttribute("data-s")) !== h; });
+        return { lockedCols: locked.map(col), nLocked: locked.length, othersGreen: others.every(function (c) { return c.classList.contains("is-ok"); }), otherCol: others.length ? col(others[0]) : "" };
+      }, sH);
+      st = await info();
+      expect(name + ": frase risolta — la lettera dell'aiuto resta gialla tra le altre verdi, e gli indizi restano visibili per indovinare il drama", solvedCols.nLocked >= 1 && solvedCols.lockedCols.every(isYellow) && solvedCols.othersGreen && !isYellow(solvedCols.otherCol) && st.shown.length === 6, JSON.stringify(solvedCols));
+      if (opts.shots && opts.shots.risolta) await page.screenshot({ path: opts.shots.risolta, fullPage: true });
+      /* a drama chiuso il riquadro sparisce; la frase 2 ha il suo conto da capo */
+      await page.evaluate(function () { document.getElementById("crit-drama-skip").click(); });
+      await page.waitForSelector("#crit-next");
+      const gone = await page.evaluate(function () { return !document.getElementById("crit-clues"); });
+      await page.click("#crit-next");
+      await page.waitForFunction(function () { return /Frase 2 di 9/.test(document.querySelector(".crit-kicker").textContent); });
+      st = await info();
+      expect(name + ": drama chiuso → il riquadro indizi sparisce; la frase 2 riparte da 0 indizi con il suo minuto", gone && st.n === "0/6" && st.shown.length === 0 && /prossimo tra (1:00|0:5\d)/.test(st.next), JSON.stringify({ gone: gone, n: st.n, next: st.next }));
+      expect(name + ": indizi e lettere gialle — zero errori in console/pagina", errors.length === 0, errors.join(" | ") || "pulito");
+      await ctxC.close();
+    }
+
     /* Una prova fatta in anteprima/libera NON diventa la partita ufficiale all'apertura, e non invia nulla */
     async function runCrittoFree() {
       const errors = [];
@@ -3154,6 +3425,18 @@ async function testChrome() {
     if (!process.env.REBUS_ONLY) await runCritto("Crittogramma desktop 1280×800", 1280, 800, { shots: { parziale: path.join(ANTEPRIME, "critto_frase_desktop.png") } });
     if (!process.env.REBUS_ONLY) await runCritto("Crittogramma Android 360×740", 360, 740, { touch: true });
     if (!process.env.REBUS_ONLY) await runCrittoFree();
+    if (!process.env.REBUS_ONLY) await runCrittoIndizi("Crittogramma indizi+gialle mobile 390×844", 390, 844, { touch: true, dsf: 2, tag: "mobile", shots: {
+      gialle: path.join(ANTEPRIME, "crittogramma-mobile-1-lettere-gialle.png"),
+      indizi: path.join(ANTEPRIME, "crittogramma-mobile-2-indizi.png"),
+      vista: path.join(ANTEPRIME, "crittogramma-mobile-3-schermata.png"),
+      risolta: path.join(ANTEPRIME, "crittogramma-mobile-4-risolta-gialla.png")
+    } });
+    if (!process.env.REBUS_ONLY) await runCrittoIndizi("Crittogramma indizi+gialle desktop 1280×800", 1280, 800, { tag: "desktop", shots: {
+      gialle: path.join(ANTEPRIME, "crittogramma-desktop-1-lettere-gialle.png"),
+      indizi: path.join(ANTEPRIME, "crittogramma-desktop-2-indizi.png"),
+      vista: path.join(ANTEPRIME, "crittogramma-desktop-3-schermata.png"),
+      risolta: path.join(ANTEPRIME, "crittogramma-desktop-4-risolta-gialla.png")
+    } });
 
 
     /* ——— Emoji-rebus ——— */

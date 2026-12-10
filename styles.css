@@ -1896,3 +1896,47 @@ body.is-playing footer { padding: 24px 8px 36px; }
 @media (prefers-reduced-motion: reduce) {
   .sc-torii-light, .sc-cell.is-reach::before, .sc-pawn.is-hop, .sc-pawn.is-fall, .sc-bag.is-shaking .sc-bag-svg, .sc-boardbox.is-quake { animation: none; }
 }
+
+/* Crittogramma · lettere svelate dall'aiuto: GIALLE e fisse (battono il verde del controllo) */
+.cc.is-lock, .lg.is-lock {
+  background: rgba(255, 213, 46, 0.24);
+  box-shadow: 0 0 0 1.5px #ffd52e;
+  cursor: not-allowed;
+}
+.cc.is-lock .cc-let, .lg.is-lock .cc-let, .cc.is-lock.is-ok .cc-let, .lg.is-lock.is-ok .cc-let {
+  color: #ffe45c;
+  font-weight: 800;
+  border-bottom: 3px solid #ffd52e;
+  text-shadow: 0 0 6px rgba(255, 213, 46, 0.45);
+}
+.lg.is-lock { border-color: #ffd52e; }
+.cc.is-lock.is-sel { box-shadow: 0 0 0 1.5px #ffd52e, 0 0 0 3px rgba(46, 201, 192, 0.55); }
+
+/* Crittogramma · indizi sul drama */
+.crit-clues {
+  margin: 0 0 12px;
+  border: 1px solid rgba(232, 200, 114, 0.4);
+  border-radius: 14px;
+  background: rgba(232, 200, 114, 0.07);
+  padding: 8px 12px;
+}
+.crit-clues > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  cursor: pointer;
+  list-style: none;
+  font: 600 0.92rem var(--font-sans);
+  color: var(--gold-soft);
+}
+.crit-clues > summary::-webkit-details-marker { display: none; }
+.crit-clues .crit-clues-n { color: var(--muted); font-size: 0.82rem; }
+.crit-clues .crit-clues-next { color: var(--muted); font-weight: 500; font-size: 0.82rem; margin-left: auto; font-variant-numeric: tabular-nums; }
+.crit-clues-list { margin: 8px 0 2px; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; }
+.crit-clues-list li { line-height: 1.4; font-size: 0.92rem; color: var(--text); }
+.crit-clues-list li::marker { color: var(--gold); font-weight: 700; }
+.crit-clues-list li.is-new { animation: crit-clue-in 1.6s ease-out; }
+.crit-clues-empty { margin: 8px 0 2px; color: var(--muted); font-size: 0.86rem; line-height: 1.4; }
+@keyframes crit-clue-in { from { background: rgba(46, 201, 192, 0.28); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .crit-clues-list li.is-new { animation: none; } }
