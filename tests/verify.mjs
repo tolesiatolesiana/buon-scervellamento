@@ -306,7 +306,7 @@ async function testLogic() {
   const gDadi = byId("2026-12-09-bonus");
   expect("3 dic è l'Impiccato (bonus 20:00–21:15)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T20:00:00+01:00" && gImp.closesAt === "2026-12-03T21:15:00+01:00");
   expect("9 dic sono i Dadi K-pop (bonus 20:00–21:15)", gDadi.engine === "dadi" && gDadi.type === "bonus" && gDadi.scoringMode === "dadi" && gDadi.title === "Dadi K-pop · Chi c'è sul dado?" && gDadi.opensAt === "2026-12-09T20:00:00+01:00" && gDadi.closesAt === "2026-12-09T21:15:00+01:00");
-  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "musica" && byId("2026-12-31-normale").engine === "cruciverba");
+  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "botole" && byId("2026-12-31-normale").engine === "cruciverba");
   expect("motore impiccato ready", imp && imp.ready === true);
 
   const sets = gImp.data.sets;
@@ -978,7 +978,7 @@ async function testLogic() {
       return map["first-snow"] === "EXO" && map["mic-drop"] === "BTS" && map["pirate-king"] === "ATEEZ" && map["ring-ding-dong"] === "SHINEE" && map["dont-wanna-cry"] === "SEVENTEEN" && map["gods-menu"] === "STRAY KIDS" && map["love-scenario"] === "IKON";
     })());
     expect("rebus: regole e formula (titoli, stelline, tempo netto, niente audio)", Core.FORMULE.rebus && /titoli/.test(Core.FORMULE.rebus) && /stelline/.test(Core.FORMULE.rebus) && /tempo netto/.test(Core.FORMULE.rebus) && config.howto.musica.length >= 4 && /stellina/.test(config.howto.musica.join(" ")) && /diverso per ogni giocatrice/.test(config.howto.musica.join(" ")) && /Non c'è audio/.test(config.howto.musica.join(" ")));
-    expect("rebus: il 29 dic resta uno slot vuoto, non parte il rebus del 16", !rb.hasRebusData(g29.data) && Array.isArray(g29.howTo) && /arriveranno a breve/.test(g29.howTo.join(" ")));
+    expect("rebus: il 29 dic è Botole Musicali, non parte il rebus del 16", !rb.hasRebusData(g29.data) && g29.engine === "botole");
 
     const fixed = gR.data.rebus.map(function (r) { return r.id; }).join(",");
     const seenR = new Set();
@@ -1326,7 +1326,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v21", /CACHE_NAME = "scervellamento-v21"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v22"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1349,7 +1349,7 @@ function testFilesAndSw() {
   expect("tutti gli ASSETS del SW esistono", missing.length === 0, missing.length ? missing.join(", ") : assets.length + " file");
 
   /* Ogni asset statico "di prodotto" deve essere in cache. Escludiamo test, readme, script, anteprime. */
-  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json", "scacco_domande.json", "critto_indizi.json"]);
+  const skip = new Set(["README.md", "tests", "tools", "anteprime", "google-apps-script", "bowling_domande.json", "scacco_domande.json", "critto_indizi.json", "botole_brani.json", "botole_raccolta.json", "botole_fonti.json"]);
   function walk(dir, prefix) {
     fs.readdirSync(dir, { withFileTypes: true }).forEach(function (ent) {
       if (ent.name.startsWith(".")) return;
@@ -1500,7 +1500,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v21") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v22") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1522,7 +1522,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v21 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v21") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v22 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v22") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {

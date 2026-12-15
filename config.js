@@ -277,6 +277,31 @@ var SCACCO_REGOLE = {
 
 
 /**
+ * Botole Musicali (29 dic, bonus). Le canzoni stanno in data/botole_brani.js: solo impronte delle risposte,
+ * trackId iTunes offuscati, NESSUN file audio (anteprime ufficiali di 30 s ascoltate dai server Apple).
+ *  rounds:        canzoni a testa (le altre del mazzetto sono riserve, se un'anteprima non si carica)
+ *  slots:         mazzetti privati nella banca (uno per giocatrice)
+ *  limitSec:      conto alla rovescia per canzone (parte quando la musica suona davvero)
+ *  maxOffsetSec:  l'ascolto parte da un punto a caso tra 0 e questo secondo dell'anteprima
+ *  basePoints / speedPoints: titolo giusto = base + fino a speedPoints di velocità (max 8 × 10 = 80)
+ *  chiave:        chiave dell'offuscamento (deve essere uguale a CHIAVE in tools/prepara_botole.py)
+ *  slotOverrides / slotRoster: come nel Bowling (python3 tools/botole_slots.py, vedi README)
+ */
+var BOTOLE_REGOLE = {
+  rounds: 8,
+  slots: 25,
+  limitSec: 15,
+  maxOffsetSec: 12,
+  loadTimeoutSec: 10,
+  basePoints: 5,
+  speedPoints: 5,
+  volume: 0.9,
+  chiave: "botole26",
+  slotOverrides: {},
+  slotRoster: {}
+};
+
+/**
  * Crittogramma · Messaggi cifrati (11–13 dic).
  * Le nove frasi (in ordine di difficoltà) sono OFFUSCATE: nel file non c'è mai il testo
  * leggibile, così non si trova con un copia-incolla né con la ricerca nella pagina.
@@ -488,6 +513,13 @@ window.PiattaformaConfig = {
       "Hai 16 domande in tutto (5 nel sacchetto 1, 7 nel 2, 4 nel 3): quando un sacchetto è vuoto si chiude. Puoi fermarti e riprendere quando vuoi fino a domenica 20 alle 23:00 (stesso telefono o computer): la partita resta salvata.",
       "In classifica: prima chi arriva al torii (in ordine di tempo netto), poi chi è arrivata più in alto (fila raggiunta), a parità il tempo netto più breve. Se non arrivi al torii premi «Consegna qui la partita» prima della chiusura, altrimenti il risultato non viene registrato."
     ],
+    botole: [
+      "Ascolti un pezzetto di una canzone asiatica (K-pop, J-pop, anime, C-pop, colonne sonore dei drama) e sulle 4 PIATTAFORME compaiono 4 titoli: porta la tua omina su quello giusto prima che finisca il conto alla rovescia (15 secondi).",
+      "Sul telefono tocca la piattaforma (oppure scorri col dito a destra/sinistra per spostarla e in giù per saltare); sul computer clicca, oppure usa le frecce ← → e salta con ↓ o Invio (vanno bene anche i tasti 1–4).",
+      "Titolo giusto = 5 punti + fino a 5 punti di velocità. Titolo sbagliato o tempo scaduto = 0 punti e… la botola si apre e cadi giù! Attenta ai titoli trabocchetto: sono canzoni vere dello stesso artista o dello stesso drama.",
+      "8 canzoni a testa, diverse per ogni giocatrice. Alza il volume: la musica parte quando tocchi «Ascolta» (sono le anteprime ufficiali di iTunes). Se un'anteprima non si carica arriva una canzone di riserva, senza penalità.",
+      "In classifica vince chi fa più punti (massimo 80); a parità, il tempo netto più breve (la pausa non conta)."
+    ],
     cruciverba: [
       "Un cruciverba su drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
       "È un gioco da fare con calma: in classifica conteranno le risposte e il tempo netto."
@@ -619,17 +651,14 @@ window.PiattaformaConfig = {
       id: "2026-12-29-bonus",
       type: "bonus",
       pace: "veloce",
-      engine: "musica",
-      title: "Bonus musicale · Caccia all'OST",
-      subtitle: "Slot pronto per un ascolto lampo di fine anno",
+      engine: "botole",
+      title: "Botole Musicali",
+      subtitle: "Ascolta un pezzetto di canzone asiatica e salta sul titolo giusto: se sbagli, giù nella botola!",
       opensAt: "2026-12-29T20:00:00+01:00",
       closesAt: "2026-12-29T21:15:00+01:00",
-      scoringMode: "tempo_e_risposte",
-      howTo: [
-        "I contenuti di questa puntata arriveranno a breve.",
-        "È un gioco BONUS: in classifica conteranno le risposte e il tempo netto (la pausa non conta)."
-      ],
-      data: {}
+      /* Come Dadi e Bowling: punti (RisposteEsatte), poi tempo netto. Nessuna modifica a Code.gs. */
+      scoringMode: "bowling",
+      data: Object.assign({}, BOTOLE_REGOLE)
     },
     {
       id: "2026-12-31-normale",

@@ -7,3 +7,7 @@ data/bowling_domande.json
 data/scacco_domande.json
 # indizi del Crittogramma con le risposte in chiaro e le fonti: NON pubblicare
 data/critto_indizi.json
+# Botole Musicali: canzoni con le risposte in chiaro e la raccolta iTunes: NON pubblicare
+data/botole_brani.json
+data/botole_raccolta.json
+data/botole_fonti.json

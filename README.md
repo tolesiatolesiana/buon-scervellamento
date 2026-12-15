@@ -73,7 +73,7 @@ Tutto sta in `config.js`, campo `games`. Per ogni puntata imposti:
 - Alle 20:00 / 16:00 in punto la puntata si apre; alle 21:15 / 23:00 in punto è già chiusa
 - `type`: `"bonus"` (veloce, un'ora e un quarto) oppure `"normale"` (impegnativo, più giorni; risultati annunciati dopo la chiusura)
 - `pace`: `"veloce"` oppure `"impegnativo"` (testo in card; se manca, si ricava da `type`)
-- `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica` | `bowling` | `scacco`
+- `engine`: `memory` | `impiccato` | `cruciverba` | `crittogramma` | `puzzle` | `dadi` | `musica` | `bowling` | `scacco` | `botole`
 - `scoringMode`: `"tempo"`, `"tempo_e_risposte"`, `"parole_e_tempo"` (Impiccato), `"puzzle"`, `"dadi"`, `"crittogramma"` oppure `"rebus"`
 - `data`: i contenuti del singolo gioco (coppie del memory, parole dell'impiccato, ecc.)
 
@@ -230,3 +230,39 @@ Come nel Bowling: 30 slot, mazzetti disgiunti (nessuna domanda in due mazzetti),
 
 ### Prova
 Con `?preview=scervella26` si apre e si gioca in modalità libera. `node tests/verify.mjs` prova vetro (percorso sicuro su 400 mappe, mai vetri sovrapposti), mosse, reset dopo 3 vetri di fila, mazzetti disgiunti, punteggio e classifica, e la partita in Chrome mobile 390×844 e desktop 1280×800 (screenshot `anteprime/scacco-*.png`).
+
+
+## Botole Musicali (bonus del 29 dicembre)
+
+Al posto dello slot «Bonus musicale · Caccia all'OST» del 29 dic (20:00–21:15). Motore: `games/botole.js` (disegni SVG originali e stile dentro il file); canzoni: `data/botole_brani.js`; regole in `config.js` (`BOTOLE_REGOLE`). Il titolo si cambia nella voce del 29 dic in `config.js` (`title`, `subtitle`).
+
+**Come si gioca.** 8 canzoni a testa. Si tocca «▶ Ascolta la canzone»: parte un pezzetto (da un punto a caso tra 0 e 12 secondi dell'anteprima) e sulle **4 piattaforme** compaiono 4 titoli. Si porta l'omina con le cuffie sulla piattaforma giusta entro **15 secondi**: sul telefono toccando la piattaforma o scorrendo col dito (← → per spostarsi, giù per saltare), sul computer cliccando o con le frecce ← → e ↓/Invio (anche i tasti 1–4).
+- Titolo giusto → la piattaforma diventa verde: **5 punti + fino a 5 punti di velocità** (6–10).
+- Titolo sbagliato o tempo scaduto → la botola si apre, l'omina ci cade dentro, 0 punti.
+- I 3 titoli trabocchetto sono canzoni vere dello stesso artista (o della stessa colonna sonora), di solito dello stesso periodo.
+
+**Classifica.** Punti (massimo 80), poi tempo netto: `scoringMode: "bowling"` (stesso numero ordinabile di Dadi e Bowling). Il foglio riceve `risposteEsatte` = punti, `totaleDomande` = 80, `errori` = cadute: **Code.gs non cambia** (la finestra del 29 dic era già in `FINESTRE_PUNTATE`).
+
+### Audio: solo anteprime ufficiali iTunes
+Nel sito **non c'è nessun file audio**. Per ogni canzone la banca contiene l'identificativo iTunes (trackId, offuscato). Al tocco su «Ascolta» la pagina chiede l'anteprima di 30 secondi all'API pubblica di iTunes (`https://itunes.apple.com/lookup?id=…`) e la riproduce direttamente dai server Apple (`audio-ssl.itunes.apple.com`):
+1. con `fetch` (iTunes risponde con `Access-Control-Allow-Origin: *`);
+2. se il browser blocca, con JSONP (`&callback=`);
+3. in ultima istanza con l'indirizzo dell'anteprima salvato quando è stata preparata la banca.
+
+Il conto alla rovescia parte solo quando la musica suona davvero. Se un'anteprima non si carica entro 10 secondi arriva una **canzone di riserva** dello stesso mazzetto, **senza penalità**. In pausa (o cambiando scheda) la musica si ferma insieme al cronometro.
+
+### Canzoni diverse per ogni giocatrice
+250 canzoni in **25 mazzetti privati da 10** (8 da giocare + 2 di riserva), con 10 gruppi diversi in ogni mazzetto (K-pop, J-pop, anime, C-pop, OST dei K-drama). Nessuna canzone sta in due mazzetti. Lo slot si sceglie come nel Bowling: `slotOverrides` (`{"nickname": 1–25}`), poi `slotRoster` (generato con `python3 tools/botole_slots.py risultati.csv`, da incollare in `BOTOLE_REGOLE`; va fatto prima del 29 dic, dopo il Bowling), poi uno slot libero dall'impronta del nickname. Con più di 25 giocatrici serve una banca più grande (`tools/botole_banca.py --slots 30`).
+
+### Le risposte non stanno nel sito
+In `data/botole_brani.js` la risposta giusta è solo un'impronta (hash di «id|titolo»), mentre trackId, anteprima e artista sono offuscati. I file con le risposte in chiaro sono in `.gitignore` e **non vanno mai pubblicati**: `data/botole_brani.json` (banca completa, con trabocchetti, album, anno e link iTunes), `data/botole_raccolta.json` (le canzoni trovate su iTunes) e `data/botole_fonti.json` (la lista curata). Limite noto: chi apre gli strumenti per sviluppatori del browser durante l'ascolto può leggere la risposta di iTunes con il titolo (sul telefono è praticamente impossibile; sul computer va fatto apposta mentre corre il conto alla rovescia).
+
+**Rifare o cambiare le canzoni:**
+1. modifica `data/botole_fonti.json` (gruppi di canzoni) e lancia `python3 tools/botole_raccogli.py` (cerca su iTunes, ~20 richieste al minuto);
+2. `python3 tools/botole_banca.py --slots 25` (sceglie trabocchetti e mazzetti, scrive `botole_brani.json` e `botole_brani.js`);
+3. per correggere una sola canzone basta modificare `data/botole_brani.json` (campi `opzioni` e `ok`) e lanciare `python3 tools/prepara_botole.py`;
+4. prima della puntata: `python3 tools/prepara_botole.py --verifica` ricontrolla su iTunes che ogni anteprima esista ancora;
+5. alza la versione della cache in `sw.js`.
+
+### Prova
+Con `?preview=scervella26` il gioco si apre in modalità libera (non va in classifica). `node tests/botole.mjs` prova banca, impronte, mazzetti disgiunti, punteggi e una partita completa in Chrome desktop e telefono con le vere anteprime iTunes (CORS e JSONP, canzone di riserva, pausa, ricarica, botola, tempo scaduto); l'invio al foglio viene intercettato (non arriva al foglio vero).
