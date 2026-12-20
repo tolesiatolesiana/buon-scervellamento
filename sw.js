@@ -10,7 +10,7 @@
  * per bypassare la cache HTTP di 10 minuti di GitHub Pages). Immagini e font
  * restano cache-first, per giocare anche offline.
  */
-const CACHE_NAME = "scervellamento-v22";
+const CACHE_NAME = "scervellamento-v23";
 const ASSETS = [
   "./",
   "index.html",
