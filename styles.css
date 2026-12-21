@@ -2173,3 +2173,460 @@ body.is-playing footer { padding: 24px 8px 36px; }
 .memory-preview-slot.is-img { cursor: zoom-in; }
 @keyframes memZoomIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .memory-zoom { animation: none; } }
+
+
+/* —— Affonda la Flotta · Paesaggi d'Oriente (31 dicembre) —— */
+.flotta-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 780px;
+  margin: 0 auto;
+}
+.flotta-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.flotta-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.flotta-round-label {
+  font-size: 0.96rem;
+  color: var(--gold-soft);
+}
+.flotta-dots {
+  display: flex;
+  gap: 6px;
+}
+.flotta-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.flotta-dot.is-current {
+  background: rgba(232, 200, 114, 0.24);
+  border-color: var(--gold);
+  color: var(--gold-soft);
+  box-shadow: 0 0 0 2px rgba(232, 200, 114, 0.2);
+}
+.flotta-dot.is-won {
+  background: rgba(94, 207, 154, 0.22);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.flotta-dot.is-lost {
+  background: rgba(239, 107, 120, 0.2);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.flotta-score-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(46, 201, 192, 0.14);
+  border: 1px solid rgba(46, 201, 192, 0.35);
+  color: var(--teal-soft);
+  font-size: 0.9rem;
+}
+.flotta-hud {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.flotta-stat {
+  background: rgba(12, 8, 28, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+.flotta-stat.is-low {
+  border-color: var(--danger);
+  background: rgba(239, 107, 120, 0.12);
+}
+.flotta-stat.is-warn {
+  border-color: var(--warn);
+  background: rgba(240, 195, 90, 0.1);
+}
+.flotta-stat-lbl {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.flotta-stat-val {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--gold-soft);
+  line-height: 1.2;
+}
+.flotta-stat.is-low .flotta-stat-val { color: var(--coral-soft); }
+.flotta-stat-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.flotta-feedback {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(46, 201, 192, 0.1);
+  border: 1px solid rgba(46, 201, 192, 0.28);
+  color: var(--text);
+  font-size: 0.92rem;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.flotta-feedback.is-hit {
+  background: rgba(232, 90, 79, 0.16);
+  border-color: rgba(232, 90, 79, 0.5);
+  color: #ffd6d1;
+}
+.flotta-grid-shell {
+  width: 100%;
+  background: rgba(7, 14, 30, 0.85);
+  border: 1px solid rgba(232, 200, 114, 0.34);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: var(--shadow);
+}
+.flotta-grid {
+  display: grid;
+  grid-template-columns: 22px repeat(12, minmax(0, 1fr));
+  grid-template-rows: 22px repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  aspect-ratio: 4 / 3.15;
+}
+.flotta-corner,
+.flotta-axis-col,
+.flotta-axis-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--gold);
+  user-select: none;
+}
+.flotta-cell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.flotta-cell.is-sea {
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(46, 201, 192, 0.24), transparent 65%),
+    linear-gradient(155deg, #102a43 0%, #0a1b2e 100%);
+  border: 1px solid rgba(138, 240, 232, 0.16);
+  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.flotta-cell.is-sea:hover:not(:disabled),
+.flotta-cell.is-sea:focus-visible:not(:disabled) {
+  border-color: var(--gold);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(232, 200, 114, 0.34), rgba(16, 42, 67, 0.95));
+  z-index: 2;
+  outline: none;
+}
+.flotta-cell.is-sea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.flotta-cell-coord {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: rgba(138, 240, 232, 0.42);
+  pointer-events: none;
+}
+.flotta-cell.is-sea:hover:not(:disabled) .flotta-cell-coord {
+  color: var(--gold-soft);
+}
+.flotta-cell.is-revealed {
+  background-repeat: no-repeat;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.flotta-cell.is-boat {
+  background: radial-gradient(circle at 50% 50%, rgba(232, 90, 79, 0.38), rgba(45, 16, 24, 0.94));
+  border: 1px solid rgba(232, 90, 79, 0.72);
+}
+.flotta-boat-seg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+}
+.flotta-boat-seg.is-vertical {
+  transform: rotate(90deg) scale(1.18);
+}
+.flotta-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 12px;
+}
+.flotta-coord-form,
+.flotta-guess-form {
+  min-width: 0;
+  max-width: 100%;
+  background: rgba(18, 12, 38, 0.85);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flotta-ctrl-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--gold-soft);
+}
+.flotta-ctrl-hint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.flotta-coord-row,
+.flotta-guess-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.flotta-select,
+.flotta-input {
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 200, 114, 0.32);
+  background: #120b24;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.flotta-select-sm {
+  width: 62px;
+}
+.flotta-input {
+  width: 78px;
+  text-transform: uppercase;
+  text-align: center;
+  font-weight: 700;
+}
+.flotta-select-wide {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.flotta-fire-btn,
+.flotta-guess-btn {
+  min-height: 42px;
+  white-space: nowrap;
+}
+.flotta-legend {
+  background: rgba(12, 8, 28, 0.6);
+  border: 1px solid rgba(232, 200, 114, 0.16);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flotta-legend-title {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.flotta-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.flotta-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.flotta-legend-item img {
+  height: 24px;
+  width: auto;
+  display: inline-block;
+}
+.flotta-reveal-card {
+  background: rgba(18, 12, 38, 0.92);
+  border: 1px solid var(--gold);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.flotta-reveal-card.is-won { border-color: var(--ok); }
+.flotta-reveal-card.is-lost { border-color: var(--danger); }
+.flotta-reveal-photo-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #0a0714;
+}
+.flotta-reveal-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.flotta-reveal-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  background: rgba(11, 7, 24, 0.84);
+  border: 1px solid currentColor;
+}
+.flotta-reveal-card.is-won .flotta-reveal-pill { color: var(--ok); }
+.flotta-reveal-card.is-lost .flotta-reveal-pill { color: var(--danger); }
+.flotta-reveal-info {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flotta-reveal-info h4 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  color: var(--gold-soft);
+}
+.flotta-reveal-country {
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  color: var(--teal-soft);
+  font-weight: 500;
+}
+.flotta-reveal-info p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.flotta-next-btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.flotta-summary-head {
+  text-align: center;
+}
+.flotta-summary-head h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  color: var(--gold-soft);
+}
+.flotta-recap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.flotta-recap-card {
+  background: rgba(18, 12, 38, 0.88);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.flotta-recap-card.is-won { border-color: rgba(94, 207, 154, 0.55); }
+.flotta-recap-card.is-lost { border-color: rgba(239, 107, 120, 0.45); }
+.flotta-recap-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.flotta-recap-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.flotta-recap-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.flotta-recap-card.is-won .flotta-recap-badge { color: var(--ok); }
+.flotta-recap-card.is-lost .flotta-recap-badge { color: var(--danger); }
+.flotta-recap-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .flotta-controls {
+    grid-template-columns: 1fr;
+  }
+  .flotta-grid-shell {
+    padding: 5px;
+  }
+  .flotta-grid {
+    grid-template-columns: 16px repeat(12, minmax(0, 1fr));
+    grid-template-rows: 16px repeat(12, minmax(0, 1fr));
+    gap: 1.5px;
+  }
+  .flotta-axis-col,
+  .flotta-axis-row,
+  .flotta-corner {
+    font-size: 0.62rem;
+  }
+  .flotta-cell-coord {
+    display: none;
+  }
+  .flotta-stat {
+    padding: 8px 6px;
+  }
+  .flotta-stat-val {
+    font-size: 1.08rem;
+  }
+  .flotta-guess-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .flotta-select-wide {
+    flex: 0 0 auto;
+    height: 44px;
+  }
+  .flotta-guess-btn {
+    width: 100%;
+  }
+  .flotta-coord-row {
+    gap: 6px;
+  }
+  .flotta-select-sm {
+    width: 56px;
+  }
+  .flotta-input {
+    width: 66px;
+  }
+}

@@ -56,6 +56,7 @@ function loadPlatform() {
   vm.createContext(context);
   const files = [
     "core.js",
+    "data/flotta_archivio.js",
     "config.js",
     "data/memory_archivio.js",
     "games/memory.js",
@@ -68,7 +69,8 @@ function loadPlatform() {
     "data/bowling_domande.js",
     "games/bowling.js",
     "data/scacco_domande.js",
-    "games/scacco.js"
+    "games/scacco.js",
+    "games/flotta.js"
   ];
   for (const f of files) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
@@ -170,7 +172,7 @@ async function testLogic() {
   expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
   expect("preview non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
   expect("codice anteprima non banale (non è 1)", typeof config.previewCode === "string" && config.previewCode === "scervella26" && config.previewCode !== "1" && config.previewCode.length >= 8);
-  ["impiccato", "puzzle", "memory", "dadi", "crittogramma", "musica", "cruciverba", "scacco"].forEach(function (id) {
+  ["impiccato", "puzzle", "memory", "dadi", "crittogramma", "musica", "flotta", "scacco"].forEach(function (id) {
     expect("Come si gioca presente per il motore " + id, Array.isArray(config.howto[id]) && config.howto[id].length >= 1 && config.howto[id].every(function (t) { return t && t.length > 20; }));
   });
   expect("etichetta BONUS / NORMALE", Core.typeLabel(bonus3) === "BONUS" && Core.typeLabel(normale56) === "NORMALE");
@@ -343,7 +345,7 @@ async function testLogic() {
   const gDadi = byId("2026-12-09-bonus");
   expect("3 dic è l'Impiccato (bonus 20:00–21:15)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T20:00:00+01:00" && gImp.closesAt === "2026-12-03T21:15:00+01:00");
   expect("9 dic sono i Dadi K-pop (bonus 20:00–21:15)", gDadi.engine === "dadi" && gDadi.type === "bonus" && gDadi.scoringMode === "dadi" && gDadi.title === "Dadi K-pop · Chi c'è sul dado?" && gDadi.opensAt === "2026-12-09T20:00:00+01:00" && gDadi.closesAt === "2026-12-09T21:15:00+01:00");
-  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "botole" && byId("2026-12-31-normale").engine === "cruciverba");
+  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-24-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "botole" && byId("2026-12-31-normale").engine === "flotta");
   expect("motore impiccato ready", imp && imp.ready === true);
 
   const sets = gImp.data.sets;
@@ -1085,6 +1087,61 @@ async function testLogic() {
     ])[0].playerName === "Y");
   }
 
+
+  /* Affonda la Flotta · Paesaggi d'Oriente (31 dicembre) */
+  const flottaGame = byId("2026-12-31-normale");
+  expect("motore flotta ready", engines.flotta && engines.flotta.ready === true);
+  expect("archivio flotta caricato (9 sfondi, 18 luoghi, 5 barche)",
+    ctx.FLOTTA_ARCHIVIO && ctx.FLOTTA_ARCHIVIO.sfondi.length === 9 && ctx.FLOTTA_ARCHIVIO.luoghi.length === 18 && ctx.FLOTTA_ARCHIVIO.barche.length === 5);
+  expect("tutte le 9 foto sfondi flotta esistono su disco",
+    ctx.FLOTTA_ARCHIVIO.sfondi.every(function (s) { return fs.existsSync(path.join(ROOT, s.img)); }));
+  expect("tutte le SVG barche flotta esistono su disco",
+    ctx.FLOTTA_ARCHIVIO.barche.every(function (b) { return fs.existsSync(path.join(ROOT, b.img)); }));
+  const flA = engines.flotta.createState(flottaGame.data, { playerName: "Francesca" });
+  const flA2 = engines.flotta.createState(flottaGame.data, { playerName: "francesca " });
+  const flB = engines.flotta.createState(flottaGame.data, { playerName: "Giulia" });
+  expect("flotta: 2 step per giocatrice da 2 paesi diversi",
+    flA.rounds.length === 2 &&
+    ctx.FLOTTA_ARCHIVIO.sfondi.find(function (s) { return s.id === flA.rounds[0].sfondoId; }).area !==
+    ctx.FLOTTA_ARCHIVIO.sfondi.find(function (s) { return s.id === flA.rounds[1].sfondoId; }).area);
+  expect("flotta: deterministico per giocatrice e 14 caselle barche senza sovrapposizioni",
+    JSON.stringify(flA.rounds[0].boats) === JSON.stringify(flA2.rounds[0].boats) &&
+    flA.rounds[0].boats.reduce(function (s, b) { return s + b.cells.length; }, 0) === 14 &&
+    new Set(flA.rounds[0].boats.flatMap(function (b) { return b.cells.map(function (rc) { return rc.join(","); }); })).size === 14);
+  expect("flotta: flotta diversa tra giocatrici",
+    JSON.stringify(flA.rounds[0].boats) !== JSON.stringify(flB.rounds[0].boats));
+  /* Test colpo su barca (riduce maxLanci da 18 a 17) e colpo su acqua (scopre fino a 2x2 senza barche) */
+  const boatCell = flA.rounds[0].boats[0].cells[0];
+  const boatKeys = new Set(flA.rounds[0].boats.flatMap(function (b) { return b.cells.map(function (rc) { return rc.join(","); }); }));
+  let waterCell = null;
+  for (let rr = 0; rr < 12 && !waterCell; rr++) {
+    for (let cc = 0; cc < 12 && !waterCell; cc++) {
+      if (!boatKeys.has(rr + "," + cc)) waterCell = [rr, cc];
+    }
+  }
+  const rBoat = engines.flotta.fireShot(flA, boatCell[0], boatCell[1]);
+  expect("flotta: colpo su barca riduce tetto lanci da 18 a 17 e non svela paesaggio",
+    rBoat.event === "boat" && rBoat.state.rounds[0].maxLanci === 17 && rBoat.state.rounds[0].boatsHit === 1 && rBoat.state.rounds[0].revealed.length === 0 && engines.flotta.remainingShots(rBoat.state.rounds[0]) === 16);
+  const rWater = engines.flotta.fireShot(rBoat.state, waterCell[0], waterCell[1]);
+  expect("flotta: colpo su acqua libera svela 1..4 caselle senza toccare barche",
+    rWater.event === "water" && rWater.revealedCount >= 1 && rWater.revealedCount <= 4 &&
+    rWater.state.rounds[0].revealed.every(function (k) { return !boatKeys.has(k); }));
+  /* Test risposta sbagliata (1° tentativo) + giusta (2° tentativo) + avanzamento e completamento */
+  const sol0 = ctx.FLOTTA_ARCHIVIO.luoghi.find(function (l) { return engines.flotta.fnv1a(rWater.state.rounds[0].sfondoId + "|" + l.id) === rWater.state.rounds[0].h; });
+  const wrong0 = ctx.FLOTTA_ARCHIVIO.luoghi.find(function (l) { return l.id !== sol0.id; });
+  const gWrong = engines.flotta.submitGuess(rWater.state, wrong0.id);
+  expect("flotta: 1° tentativo sbagliato lascia 1 tentativo", gWrong.event === "wrong" && gWrong.attemptsLeft === 1 && gWrong.state.rounds[0].status === "playing");
+  const gWon = engines.flotta.submitGuess(gWrong.state, sol0.id);
+  expect("flotta: 2° tentativo giusto vince lo sfondo", gWon.event === "won" && gWon.state.rounds[0].status === "won");
+  let fl2 = engines.flotta.advanceRound(gWon.state);
+  expect("flotta: passaggio allo step 2", fl2.roundIndex === 1 && !engines.flotta.isComplete(fl2));
+  const sol1 = ctx.FLOTTA_ARCHIVIO.luoghi.find(function (l) { return engines.flotta.fnv1a(fl2.rounds[1].sfondoId + "|" + l.id) === fl2.rounds[1].h; });
+  fl2 = engines.flotta.submitGuess(fl2, sol1.id).state;
+  fl2 = engines.flotta.advanceRound(fl2);
+  expect("flotta: completamento dopo 2 step", engines.flotta.isComplete(fl2) === true);
+  const flScore = engines.flotta.scoreFromState(fl2, flottaGame, 64000);
+  expect("flotta: punteggio cumulativo calcolato correttamente", flScore.risposteEsatte === 2 && flScore.totaleDomande === 2 && flScore.punteggio > 100 && flScore.scoringMode === "tempo_e_risposte");
+
   /* placeholders presenti */
   ["cruciverba"].forEach(function (id) {
     expect("scaffold " + id, engines[id] && typeof engines[id].mount === "function" && engines[id].ready === false);
@@ -1345,7 +1402,7 @@ function testFilesAndSw() {
     "manifest.webmanifest", "sw.js", "README.md",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js",
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js",
     "google-apps-script/Code.gs",
     "assets/mascotte_scervellamento.webp", "assets/mascotte_scervellamento.png",
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
@@ -1363,7 +1420,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v26"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v27"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1393,7 +1450,7 @@ function testFilesAndSw() {
       const rel = prefix ? prefix + "/" + ent.name : ent.name;
       if (skip.has(ent.name) || skip.has(rel.split("/")[0])) return;
       if (ent.isDirectory()) walk(path.join(dir, ent.name), rel);
-      else if (!assets.includes(rel) && rel !== "sw.js" && !rel.startsWith("assets/memory/")) notListed.push(rel);
+      else if (!assets.includes(rel) && rel !== "sw.js" && !rel.startsWith("assets/memory/") && !rel.startsWith("assets/flotta/")) notListed.push(rel);
     });
   }
   walk(ROOT, "");
@@ -1403,7 +1460,7 @@ function testFilesAndSw() {
   const jsFiles = ["core.js", "config.js", "app.js", "sw.js",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js"];
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js"];
   jsFiles.forEach(function (f) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
     try {
@@ -1537,7 +1594,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v26") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v27") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1559,7 +1616,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v26") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v27") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {

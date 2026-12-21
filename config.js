@@ -18,7 +18,7 @@
  *  22 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
  *  24–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
- *  31 dic   NORMALE  16:00–23:00              → cruciverba
+ *  31 dic   NORMALE  16:00–23:00              → flotta
  *
  * sheetsEndpoint: incolla qui l'URL della Web App di Google Apps Script.
  * Se resta vuoto, i punteggi si salvano in locale e restano in coda
@@ -556,6 +556,11 @@ window.PiattaformaConfig = {
       "8 canzoni a testa, diverse per ogni giocatrice. Alza il volume: la musica parte quando tocchi «Ascolta» (sono le anteprime ufficiali di iTunes). Se un'anteprima non si carica arriva una canzone di riserva, senza penalità.",
       "In classifica vince chi fa più punti (massimo 80); a parità, il tempo netto più breve (la pausa non conta)."
     ],
+    flotta: [
+      "Un giro da 2 paesaggi iconici d'Oriente (di 2 paesi diversi) nascosti sotto una griglia marina 12×12 (colonne A–L, righe 1–12).",
+      "Hai 18 lanci per sfondo: inserisci le coordinate o tocca una casella. Su acqua libera sveli un tassello 2×2 della foto; se colpisci una barca antica orientale (o parte di essa) perdi 1 lancio massimo (da 18 a 17, poi 16...) e non scopri il paesaggio sotto.",
+      "In qualsiasi momento (anche a 0 lanci rimasti) scegli il luogo dall'elenco alfabetico dei 18 paesaggi (2 tentativi per sfondo). Punteggio cumulativo sui 2 step: +2 punti per ogni casella di paesaggio scoperta (barche escluse, anche se non indovini lo sfondo) e +50 punti per ogni paesaggio indovinato. A parità di punteggio vince il tempo netto più breve."
+    ],
     cruciverba: [
       "Un cruciverba su drama e colonne sonore. I contenuti di questa puntata arriveranno a breve.",
       "È un gioco da fare con calma: in classifica conteranno le risposte e il tempo netto."
@@ -693,13 +698,13 @@ window.PiattaformaConfig = {
       id: "2026-12-31-normale",
       type: "normale",
       pace: "impegnativo",
-      engine: "cruciverba",
-      title: "Cruciverba · Notte di San Silvestro",
-      subtitle: "In arrivo: un cruciverba di fine anno su drama e pop d'Asia",
+      engine: "flotta",
+      title: "Affonda la Flotta · Paesaggi d'Oriente",
+      subtitle: "2 paesaggi iconici d'Asia sotto una griglia 12×12: evita le barche antiche orientali e indovina i luoghi!",
       opensAt: "2026-12-31T16:00:00+01:00",
       closesAt: "2026-12-31T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
-      data: {}
+      data: Object.assign({}, typeof FLOTTA_REGOLE !== "undefined" ? FLOTTA_REGOLE : { gridSize: 12, maxLanci: 18, maxTentativi: 2, totalSfondi: 2 })
     }
   ]
 };
