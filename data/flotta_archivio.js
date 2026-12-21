@@ -1,7 +1,7 @@
 /**
  * Archivio di «Affonda la Flotta · Paesaggi d'Oriente» (31 dicembre).
  * 9 paesaggi iconici d'Asia (3 Corea, 3 Giappone, 3 Cina — soluzioni salvate
- * solo come impronta FNV-1a), 18 luoghi selezionabili e 5 barche antiche orientali
+ * solo come impronta FNV-1a), 18 luoghi selezionabili e 10 barche antiche orientali
  * disegnate in SVG originale.
  */
 (function (root) {
@@ -14,7 +14,7 @@
     maxLanci: 18,
     maxTentativi: 2,
     totalSfondi: SFONDI_PER_PARTITA,
-    version: 1
+    version: 2
   };
 
   var FLOTTA_ARCHIVIO = {
@@ -22,21 +22,29 @@
   {
     "id": "b1",
     "tipo": "panokseon",
-    "nome": "Panokseon (Corea)",
+    "nome": "Panokseon I (Corea)",
     "origine": "Corea del Sud",
     "lunghezza": 4,
     "img": "assets/flotta/barche/panokseon.webp"
   },
   {
     "id": "b2",
+    "tipo": "panokseon",
+    "nome": "Panokseon II (Corea)",
+    "origine": "Corea del Sud",
+    "lunghezza": 4,
+    "img": "assets/flotta/barche/panokseon.webp"
+  },
+  {
+    "id": "b3",
     "tipo": "chinese-junk",
-    "nome": "Chinese Junk (Cina)",
+    "nome": "Chinese Junk I (Cina)",
     "origine": "Cina",
     "lunghezza": 3,
     "img": "assets/flotta/barche/chinese-junk.webp"
   },
   {
-    "id": "b3",
+    "id": "b4",
     "tipo": "chinese-junk",
     "nome": "Chinese Junk II (Cina)",
     "origine": "Cina",
@@ -44,17 +52,49 @@
     "img": "assets/flotta/barche/chinese-junk.webp"
   },
   {
-    "id": "b4",
+    "id": "b5",
+    "tipo": "chinese-junk",
+    "nome": "Chinese Junk III (Cina)",
+    "origine": "Cina",
+    "lunghezza": 3,
+    "img": "assets/flotta/barche/chinese-junk.webp"
+  },
+  {
+    "id": "b6",
+    "tipo": "chinese-junk",
+    "nome": "Chinese Junk IV (Cina)",
+    "origine": "Cina",
+    "lunghezza": 3,
+    "img": "assets/flotta/barche/chinese-junk.webp"
+  },
+  {
+    "id": "b7",
     "tipo": "wasen",
-    "nome": "Wasen (Giappone)",
+    "nome": "Wasen I (Giappone)",
     "origine": "Giappone",
     "lunghezza": 2,
     "img": "assets/flotta/barche/wasen.webp"
   },
   {
-    "id": "b5",
+    "id": "b8",
     "tipo": "wasen",
     "nome": "Wasen II (Giappone)",
+    "origine": "Giappone",
+    "lunghezza": 2,
+    "img": "assets/flotta/barche/wasen.webp"
+  },
+  {
+    "id": "b9",
+    "tipo": "wasen",
+    "nome": "Wasen III (Giappone)",
+    "origine": "Giappone",
+    "lunghezza": 2,
+    "img": "assets/flotta/barche/wasen.webp"
+  },
+  {
+    "id": "b10",
+    "tipo": "wasen",
+    "nome": "Wasen IV (Giappone)",
     "origine": "Giappone",
     "lunghezza": 2,
     "img": "assets/flotta/barche/wasen.webp"

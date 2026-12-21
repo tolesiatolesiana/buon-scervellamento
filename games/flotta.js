@@ -1,7 +1,7 @@
 /**
  * Motore «Affonda la Flotta · Paesaggi d'Oriente» (31 dicembre).
  * Griglia 12x12 (A-L, 1-12) sopra 6 paesaggi iconici d'Asia.
- * Evita le 5 barche antiche orientali (14 caselle): ogni colpo in acqua libera
+ * Evita le 10 barche antiche orientali (28 caselle): ogni colpo in acqua libera
  * svela un tassello 2x2 della foto; ogni colpo su una barca mostra la barca
  * e riduce di 1 il tetto massimo di lanci (da 18 a 17, 16, ...).
  * 2 tentativi di risposta per sfondo da un elenco fisso di 18 luoghi.
@@ -630,11 +630,11 @@
       /* Legenda flotta antica orientale */
       var fleetLegendHtml =
         '<div class="flotta-legend">' +
-          '<span class="flotta-legend-title">Flotta antica da evitare (14 caselle):</span>' +
+          '<span class="flotta-legend-title">Flotta antica da evitare (10 navi · 28 caselle):</span>' +
           '<div class="flotta-legend-items">' +
-            '<span class="flotta-legend-item"><img src="assets/flotta/barche/panokseon.webp" alt="" />Panokseon · Corea (1×4)</span>' +
-            '<span class="flotta-legend-item"><img src="assets/flotta/barche/chinese-junk.webp" alt="" />Chinese Junk · Cina (2×3)</span>' +
-            '<span class="flotta-legend-item"><img src="assets/flotta/barche/wasen.webp" alt="" />Wasen · Giappone (2×2)</span>' +
+            '<span class="flotta-legend-item"><img src="assets/flotta/barche/panokseon.webp" alt="" />Panokseon · Corea (2×4)</span>' +
+            '<span class="flotta-legend-item"><img src="assets/flotta/barche/chinese-junk.webp" alt="" />Chinese Junk · Cina (4×3)</span>' +
+            '<span class="flotta-legend-item"><img src="assets/flotta/barche/wasen.webp" alt="" />Wasen · Giappone (4×2)</span>' +
           '</div>' +
         '</div>';
 

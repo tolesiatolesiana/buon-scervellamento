@@ -1091,8 +1091,8 @@ async function testLogic() {
   /* Affonda la Flotta · Paesaggi d'Oriente (31 dicembre) */
   const flottaGame = byId("2026-12-31-normale");
   expect("motore flotta ready", engines.flotta && engines.flotta.ready === true);
-  expect("archivio flotta caricato (9 sfondi, 18 luoghi, 5 barche)",
-    ctx.FLOTTA_ARCHIVIO && ctx.FLOTTA_ARCHIVIO.sfondi.length === 9 && ctx.FLOTTA_ARCHIVIO.luoghi.length === 18 && ctx.FLOTTA_ARCHIVIO.barche.length === 5);
+  expect("archivio flotta caricato (9 sfondi, 18 luoghi, 10 barche)",
+    ctx.FLOTTA_ARCHIVIO && ctx.FLOTTA_ARCHIVIO.sfondi.length === 9 && ctx.FLOTTA_ARCHIVIO.luoghi.length === 18 && ctx.FLOTTA_ARCHIVIO.barche.length === 10);
   expect("tutte le 9 foto sfondi flotta esistono su disco",
     ctx.FLOTTA_ARCHIVIO.sfondi.every(function (s) { return fs.existsSync(path.join(ROOT, s.img)); }));
   expect("tutte le SVG barche flotta esistono su disco",
@@ -1104,10 +1104,10 @@ async function testLogic() {
     flA.rounds.length === 2 &&
     ctx.FLOTTA_ARCHIVIO.sfondi.find(function (s) { return s.id === flA.rounds[0].sfondoId; }).area !==
     ctx.FLOTTA_ARCHIVIO.sfondi.find(function (s) { return s.id === flA.rounds[1].sfondoId; }).area);
-  expect("flotta: deterministico per giocatrice e 14 caselle barche senza sovrapposizioni",
+  expect("flotta: deterministico per giocatrice e 28 caselle barche senza sovrapposizioni",
     JSON.stringify(flA.rounds[0].boats) === JSON.stringify(flA2.rounds[0].boats) &&
-    flA.rounds[0].boats.reduce(function (s, b) { return s + b.cells.length; }, 0) === 14 &&
-    new Set(flA.rounds[0].boats.flatMap(function (b) { return b.cells.map(function (rc) { return rc.join(","); }); })).size === 14);
+    flA.rounds[0].boats.reduce(function (s, b) { return s + b.cells.length; }, 0) === 28 &&
+    new Set(flA.rounds[0].boats.flatMap(function (b) { return b.cells.map(function (rc) { return rc.join(","); }); })).size === 28);
   expect("flotta: flotta diversa tra giocatrici",
     JSON.stringify(flA.rounds[0].boats) !== JSON.stringify(flB.rounds[0].boats));
   /* Test colpo su barca (riduce maxLanci da 18 a 17) e colpo su acqua (scopre fino a 2x2 senza barche) */
@@ -1420,7 +1420,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v27"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v28"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1594,7 +1594,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v27") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v28") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1616,7 +1616,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v27") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v28") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
