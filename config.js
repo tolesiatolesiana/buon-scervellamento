@@ -508,8 +508,10 @@ window.PiattaformaConfig = {
       "In classifica conta prima la stella, poi il tempo effettivo (tempo netto + penalità degli aiuti)."
     ],
     memory: [
-      "Trova tutte le coppie di icone sul tabellone. Il cronometro corre solo mentre giochi: in pausa il tabellone si nasconde.",
-      "In classifica conta il tempo netto: più sei veloce, meglio è."
+      "Tre step progressivi a catena (si sblocca il successivo completando il precedente): Step 1 da 10 tessere (simboli K-pop in bianco e nero ↔ nomi dei gruppi), Step 2 da 20 tessere (ritratti ↔ nomi degli attori), Step 3 da 30 tessere (fotogrammi di drama ↔ titoli).",
+      "Ogni giocatrice riceve una selezione casuale diversa dall'archivio e posizioni mescolate. Quando giri una carta, la barra in alto la mostra ingrandita per distinguerla bene anche da telefono.",
+      "Punteggio: ogni coppia giusta vale +1 punto (fino a 30). Se trovi 3 coppie giuste di seguito senza errori, guadagni +1 punto bonus (conteggiato in una colonna a parte e sommato al totale). Dopo un errore, dopo il +1 o al cambio di step la serie riparte da 0.",
+      "Hai 4 giorni: puoi mettere in pausa o chiudere e riprendere quando vuoi (usa sempre lo stesso browser). In classifica conta il Totale (Coppie + Bonus 3×); a parità, il tempo netto più breve e poi l'ordine di consegna."
     ],
     dadi: [
       "Cinque manche, un dado per manche: gira per 10 secondi e mostra, faccia dopo faccia, i NOMI di gruppi K-pop (in stampatello) o forme geometriche. Poi sparisce.",
@@ -666,19 +668,12 @@ window.PiattaformaConfig = {
       pace: "impegnativo",
       engine: "memory",
       title: "Memory · Icone d'Asia",
-      subtitle: "Trova le 6 coppie di cinema e musica asiatica",
+      subtitle: "3 step a salire (10, 20 e 30 tessere): simboli K-pop, attori e fotogrammi di drama",
       opensAt: "2026-12-24T16:00:00+01:00",
       closesAt: "2026-12-27T23:00:00+01:00",
-      scoringMode: "tempo_e_risposte",
+      scoringMode: "memory",
       data: {
-        pairs: [
-          { id: "parasite", emoji: "🎬", label: "Parasite" },
-          { id: "yourname", emoji: "🌠", label: "Your Name" },
-          { id: "squid", emoji: "🦑", label: "Squid Game" },
-          { id: "chihiro", emoji: "🐉", label: "Città incantata" },
-          { id: "bts", emoji: "💜", label: "BTS" },
-          { id: "cloy", emoji: "🪂", label: "Crash Landing" }
-        ]
+        version: 2
       }
     },
     {

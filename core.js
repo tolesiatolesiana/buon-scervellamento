@@ -18,6 +18,8 @@
       "Punteggio = max(0, 10.000 − secondi netti). Più sei veloce, più punti fai.",
     tempo_e_risposte:
       "Punteggio = (risposte esatte × 1.000) + max(0, 5.000 − secondi netti) − (errori × 50).",
+    memory:
+      "Ogni coppia vale 1 punto (max 30); ogni 3 coppie giuste di fila vale +1 punto bonus (colonna separata). Classifica: Totale (Coppie + Bonus), poi tempo netto più breve, poi ordine di consegna.",
     parole_e_tempo:
       "Classifica: prima le parole indovinate (con almeno 3 su 5 superi il turno), a parità vince il tempo netto più breve.",
     dadi:
@@ -270,7 +272,10 @@
     var esatte = Math.max(0, Number(input && input.risposteEsatte) || 0);
     var errori = Math.max(0, Number(input && input.errori) || 0);
     var punteggio;
-    if (mode === "tempo_e_risposte") {
+    if (mode === "memory") {
+      var bonus = Math.max(0, Number(input && input.bonusCombo) || 0);
+      punteggio = esatte + bonus;
+    } else if (mode === "tempo_e_risposte") {
       punteggio = esatte * 1000 + Math.max(0, 5000 - secondi) - errori * 50;
     } else if (mode === "parole_e_tempo") {
       /* Ordinabile con un solo numero: prima le parole, poi il tempo (meno secondi = più punti). */

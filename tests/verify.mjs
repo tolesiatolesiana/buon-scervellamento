@@ -57,6 +57,7 @@ function loadPlatform() {
   const files = [
     "core.js",
     "config.js",
+    "data/memory_archivio.js",
     "games/memory.js",
     "games/impiccato.js",
     "games/cruciverba.js",
@@ -280,25 +281,61 @@ async function testLogic() {
   /* l'item senza... wait, flush sends ALL pending including the no-endpoint one, now with endpoint */
   expect("dopo flush con rete la coda è vuota", flushed.remaining === 0 && Core.listPending(store).length === 0, "remaining=" + flushed.remaining);
 
-  /* Memory completion + score */
+  /* Memory a 3 step progressivi (10 + 20 + 30 tessere, bonus combo 3x) */
   expect("motore memory ready", engines.memory && engines.memory.ready === true);
+  expect("archivio memory caricato (kpop >= 10, attori >= 25, drama >= 35)",
+    ctx.MEMORY_ARCHIVIO && ctx.MEMORY_ARCHIVIO.kpop.length >= 10 && ctx.MEMORY_ARCHIVIO.attori.length >= 25 && ctx.MEMORY_ARCHIVIO.drama.length >= 35);
+  ["kpop", "attori", "drama"].forEach(function (cat) {
+    const allExist = ctx.MEMORY_ARCHIVIO[cat].every(function (it) {
+      return fs.existsSync(path.join(ROOT, it.img));
+    });
+    expect("tutte le immagini memory/" + cat + " esistono su disco", allExist);
+  });
+  const mA = engines.memory.createState(memory.data, { playerName: "Anna" });
+  const mA2 = engines.memory.createState(memory.data, { playerName: "anna " });
+  const mB = engines.memory.createState(memory.data, { playerName: "Lucia" });
+  expect("memory: 3 step (10, 20, 30 tessere = 30 coppie totali)",
+    mA.steps.length === 3 && mA.steps[0].cards.length === 10 && mA.steps[1].cards.length === 20 && mA.steps[2].cards.length === 30 && mA.totalPairs === 30);
+  expect("memory: pescaggio deterministico per giocatrice e diverso tra giocatrici",
+    JSON.stringify(mA.steps[0].cards) === JSON.stringify(mA2.steps[0].cards) &&
+    JSON.stringify(mA.steps[2].cards) !== JSON.stringify(mB.steps[2].cards));
+
   let mstate = engines.memory.createState(memory.data, { seed: 42 });
-  expect("memory: 12 carte da 6 coppie", mstate.cards.length === 12);
-  const byPair = {};
-  mstate.cards.forEach(function (c, i) {
-    (byPair[c.pairId] || (byPair[c.pairId] = [])).push(i);
-  });
-  Object.keys(byPair).forEach(function (pid) {
-    const idx = byPair[pid];
-    let r = engines.memory.flipCard(mstate, idx[0]);
-    mstate = r.state;
-    r = engines.memory.flipCard(mstate, idx[1]);
-    mstate = r.state;
-  });
-  expect("memory completato dopo 6 coppie", engines.memory.isComplete(mstate) === true && mstate.moves === 6);
-  const mscore = engines.memory.scoreFromState(mstate, memory, 30000);
-  expect("memory punteggio tempo_e_risposte coerente", mscore.risposteEsatte === 6 && mscore.totaleDomande === 6 && mscore.errori === 0 && mscore.punteggio === 6 * 1000 + Math.max(0, 5000 - 30));
-  expect("formula visibile", typeof mscore.formula === "string" && mscore.formula.indexOf("risposte esatte") !== -1);
+  function solveCurrentStep(st, forceOneMismatchFirst) {
+    const step = st.steps[st.stepIndex];
+    const byPair = {};
+    step.cards.forEach(function (c, i) { (byPair[c.pairKey] || (byPair[c.pairKey] = [])).push(i); });
+    const keys = Object.keys(byPair);
+    if (forceOneMismatchFirst && keys.length >= 2) {
+      let r1 = engines.memory.flipCard(st, byPair[keys[0]][0]);
+      let r2 = engines.memory.flipCard(r1.state, byPair[keys[1]][0]);
+      expect("memory mismatch azzera serie e incrementa errori", r2.event === "mismatch" && r2.state.streak === 0 && r2.state.errori === st.errori + 1);
+      st = engines.memory.resolveMismatch(r2.state);
+    }
+    keys.forEach(function (k) {
+      let r = engines.memory.flipCard(st, byPair[k][0]);
+      st = r.state;
+      r = engines.memory.flipCard(st, byPair[k][1]);
+      st = r.state;
+    });
+    return st;
+  }
+  mstate = solveCurrentStep(mstate, false);
+  expect("memory step 1 completato: 5 coppie, 1 bonus (3 di fila), streak residua 2, non ancora completo",
+    mstate.stepComplete === true && mstate.complete === false && mstate.coppie === 5 && mstate.bonusCombo === 1 && mstate.streak === 2);
+  mstate = engines.memory.advanceStep(mstate);
+  expect("memory passaggio a step 2 azzera la serie", mstate.stepIndex === 1 && mstate.stepComplete === false && mstate.streak === 0);
+  mstate = solveCurrentStep(mstate, true);
+  expect("memory step 2 completato: 15 coppie, 4 bonus, 1 errore",
+    mstate.stepComplete === true && mstate.complete === false && mstate.coppie === 15 && mstate.bonusCombo === 4 && mstate.errori === 1);
+  mstate = engines.memory.advanceStep(mstate);
+  mstate = solveCurrentStep(mstate, false);
+  expect("memory step 3 completato: 30 coppie, 9 bonus, gioco completo",
+    engines.memory.isComplete(mstate) === true && mstate.coppie === 30 && mstate.bonusCombo === 9 && mstate.errori === 1);
+  const mscore = engines.memory.scoreFromState(mstate, memory, 95000);
+  expect("memory punteggio: risposteEsatte=30, bonusCombo=9, punteggio=39 (Coppie+Bonus)",
+    mscore.risposteEsatte === 30 && mscore.totaleDomande === 30 && mscore.bonusCombo === 9 && mscore.punteggio === 39 && mscore.errori === 1 && mscore.scoringMode === "memory");
+  expect("formula visibile", typeof mscore.formula === "string" && mscore.formula.indexOf("coppia") !== -1);
 
   /* ——— Impiccato: configurazione, set per nickname, regole, aiuto, classifica ——— */
   const imp = engines.impiccato;
@@ -1326,7 +1363,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v22"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v24"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1500,7 +1537,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v22") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v24") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1522,7 +1559,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v22 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v22") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v24") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {

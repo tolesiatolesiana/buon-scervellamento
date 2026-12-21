@@ -243,6 +243,10 @@
           : official.scoringMode === "scacco"
           ? (official.risposteEsatte >= official.totaleDomande ? "⛩️ arrivata al torii" : "fila " + official.risposteEsatte + "/" + official.totaleDomande) +
             " in " + Core.formatTempo(official.tempoMs)
+          : official.scoringMode === "memory"
+          ? (official.coppie != null ? official.coppie : official.risposteEsatte) + "/" + official.totaleDomande +
+            " coppie · bonus +" + (official.bonusCombo != null ? official.bonusCombo : Math.max(0, (official.punteggio || 0) - (official.risposteEsatte || 0))) +
+            " · totale " + official.punteggio + " in " + Core.formatTempo(official.tempoMs)
           : (official.scoringMode === "dadi" || official.scoringMode === "bowling")
           ? official.risposteEsatte + "/" + official.totaleDomande + " punti in " + Core.formatTempo(official.tempoMs)
           : official.punteggio + " punti in " + Core.formatTempo(official.tempoMs)) + "</p>";
@@ -715,6 +719,13 @@
       result.aiutiUsati = score.aiutiUsati || 0;
     }
 
+    /* Memory a 3 step: coppie (RisposteEsatte) + bonus combo 3x (Punteggio - RisposteEsatte) = Totale (Punteggio). */
+    if (score.memory || score.scoringMode === "memory") {
+      result.memory = true;
+      result.coppie = score.coppie != null ? score.coppie : score.risposteEsatte;
+      result.bonusCombo = score.bonusCombo != null ? score.bonusCombo : Math.max(0, (score.punteggio || 0) - (score.risposteEsatte || 0));
+    }
+
     /* Bowling: birilli per tiro (solo per il riepilogo locale). */
     if (score.bowling) {
       result.bowling = true;
@@ -918,6 +929,15 @@
                 '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
                 '<div><span class="k">Aiuti usati</span><span class="v">' + (result.aiutiUsati || 0) + "</span></div>" +
                 '<div><span class="k">Tempo effettivo</span><span class="v">' + escapeHtml(result.tempoEffettivoFormattato || result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>"
+            : result.scoringMode === "memory"
+            ? '<div class="result-grid">' +
+                '<div><span class="k">Coppie trovate</span><span class="v">' + (result.coppie != null ? result.coppie : result.risposteEsatte) + " / " + result.totaleDomande + "</span></div>" +
+                '<div><span class="k">Bonus 3×</span><span class="v">+' + (result.bonusCombo != null ? result.bonusCombo : Math.max(0, (result.punteggio || 0) - (result.risposteEsatte || 0))) + "</span></div>" +
+                '<div><span class="k">Totale</span><span class="v">' + result.punteggio + "</span></div>" +
+                '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Errori</span><span class="v">' + (result.errori || 0) + "</span></div>" +
                 '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
               "</div>"
             : result.scoringMode === "scacco"
