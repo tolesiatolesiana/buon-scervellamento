@@ -291,7 +291,7 @@
         "</div>";
       }
       if (card.kind === "img") {
-        return '<div class="memory-preview-slot is-img aspect-' + escapeHtml(stepAspect) + '">' +
+        return '<div class="memory-preview-slot is-img aspect-' + escapeHtml(stepAspect) + '" data-zoom="' + escapeHtml(card.img) + '" role="button" tabindex="0" aria-label="Ingrandisci immagine">' +
           '<img src="' + escapeHtml(card.img) + '" alt="Carta immagine" draggable="false" />' +
         "</div>";
       }
@@ -406,6 +406,10 @@
         img.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       });
 
+      container.querySelectorAll("[data-zoom]").forEach(function (el) {
+        el.addEventListener("click", function () { openZoom(el.getAttribute("data-zoom"), null); });
+      });
+
       var nextBtn = container.querySelector("#btn-memory-next-step");
       if (nextBtn) {
         nextBtn.addEventListener("click", function () {
@@ -417,15 +421,53 @@
       }
     }
 
+    var zoomEl = null;
+    var zoomOnClose = null;
+    function closeZoom() {
+      if (!zoomEl) return;
+      if (zoomEl.parentNode) zoomEl.parentNode.removeChild(zoomEl);
+      zoomEl = null;
+      document.removeEventListener("keydown", onZoomKey, true);
+      var cb = zoomOnClose; zoomOnClose = null;
+      if (cb) cb();
+    }
+    function onZoomKey(e) {
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+        e.preventDefault(); e.stopPropagation(); closeZoom();
+      }
+    }
+    function openZoom(src, onClose, badge) {
+      if (zoomEl) closeZoom();
+      zoomOnClose = onClose || null;
+      var el = document.createElement("div");
+      el.className = "memory-zoom";
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-label", "Immagine in primo piano");
+      el.innerHTML = '<div class="memory-zoom-box">' +
+        '<img src="' + escapeHtml(src) + '" alt="Carta immagine ingrandita" draggable="false" />' +
+        (badge ? '<span class="memory-zoom-badge">' + escapeHtml(badge) + "</span>" : "") +
+        '<span class="memory-zoom-hint">Tocca per chiudere</span></div>';
+      el.addEventListener("click", function (e) { e.preventDefault(); closeZoom(); });
+      var im = el.querySelector("img");
+      im.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      document.body.appendChild(el);
+      zoomEl = el;
+      document.addEventListener("keydown", onZoomKey, true);
+    }
+
     function handleFlip(index) {
-      if (mismatchTimer) return;
+      if (mismatchTimer || zoomEl) return;
+      var flippedCard = (currentStep(state) || { cards: [] }).cards[index];
       var res = flipCard(state, index);
       if (res.event === "ignored") return;
       state = res.state;
 
+      var isImg = flippedCard && flippedCard.kind === "img";
       if (res.event === "flip") {
         lastMatchIndices = [];
         paint();
+        if (isImg) openZoom(flippedCard.img, null);
         return;
       }
 
@@ -440,6 +482,7 @@
         }
         ctx.onProgress(state);
         paint();
+        if (isImg && res.event !== "complete") openZoom(flippedCard.img, null, "✓ Coppia trovata!");
         if (res.event === "complete") {
           setTimeout(function () {
             ctx.onComplete(scoreFromState(state, game, ctx.getElapsedMs()));
@@ -451,12 +494,20 @@
       if (res.event === "mismatch") {
         lastMatchIndices = [];
         paint();
-        mismatchTimer = setTimeout(function () {
-          mismatchTimer = null;
-          state = resolveMismatch(state);
-          ctx.onProgress(state);
-          paint();
-        }, 900);
+        var flipBack = function (delay) {
+          mismatchTimer = setTimeout(function () {
+            mismatchTimer = null;
+            state = resolveMismatch(state);
+            ctx.onProgress(state);
+            paint();
+          }, delay);
+        };
+        if (isImg) {
+          mismatchTimer = -1; /* blocca i tocchi finché il primo piano è aperto */
+          openZoom(flippedCard.img, function () { flipBack(450); });
+        } else {
+          flipBack(900);
+        }
       }
     }
 
@@ -464,7 +515,8 @@
     return {
       getState: function () { return state; },
       destroy: function () {
-        if (mismatchTimer) clearTimeout(mismatchTimer);
+        if (mismatchTimer && mismatchTimer !== -1) clearTimeout(mismatchTimer);
+        zoomOnClose = null; closeZoom();
         if (toastTimer) clearTimeout(toastTimer);
       }
     };

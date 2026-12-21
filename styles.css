@@ -2152,3 +2152,24 @@ body.is-playing footer { padding: 24px 8px 36px; }
 .crit-clues-empty { margin: 8px 0 2px; color: var(--muted); font-size: 0.86rem; line-height: 1.4; }
 @keyframes crit-clue-in { from { background: rgba(46, 201, 192, 0.28); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .crit-clues-list li.is-new { animation: none; } }
+
+/* —— Memory: primo piano immagine —— */
+.memory-zoom {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(6, 3, 16, 0.86);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; cursor: zoom-out;
+  animation: memZoomIn 0.18s ease-out;
+}
+.memory-zoom-box { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(92vw, 460px); }
+.memory-zoom-box img {
+  width: 100%; max-height: 72vh; object-fit: contain; display: block;
+  background: #fff; border-radius: 14px; border: 2px solid var(--gold);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; pointer-events: none;
+}
+.memory-zoom-badge { color: var(--teal-soft); font-weight: 700; font-size: 1rem; }
+.memory-zoom-hint { color: var(--muted); font-size: 0.85rem; }
+.memory-preview-slot.is-img { cursor: zoom-in; }
+@keyframes memZoomIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .memory-zoom { animation: none; } }
