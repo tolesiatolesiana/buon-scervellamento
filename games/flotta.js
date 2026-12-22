@@ -559,9 +559,9 @@
                   'style="background-image:url(' + escapeHtml(round.img) + ');background-size:' + (gridSize * 100) + '% ' + (gridSize * 100) + '%;background-position:' + bx.toFixed(4) + '% ' + by.toFixed(4) + '%;"></div>';
             } else if (hitSet[k]) {
               var bInfo = boatMap[k];
-              var posPct = bInfo && bInfo.length > 1 ? (bInfo.seg / (bInfo.length - 1)) * 100 : 0;
-              var segStyle = bInfo ? "background-image:url(" + escapeHtml(bInfo.img) + ");background-size:contain;background-position:center;" : "";
-              var rotCls = "";
+              var posPct = bInfo && bInfo.length > 1 ? (bInfo.seg / (bInfo.length - 1)) * 100 : 50;
+              var segStyle = bInfo ? "background-image:url(" + escapeHtml(bInfo.img) + ");background-size:" + (bInfo.length * 100) + "% 100%;background-position:" + posPct.toFixed(4) + "% 50%;" : "";
+              var rotCls = bInfo && bInfo.orient === "v" ? " is-vertical" : "";
               rowsHtml +=
                 '<div class="flotta-cell is-boat" role="gridcell" aria-label="Casella ' + coord + ', barca colpita" title="' + escapeHtml(coord + " · " + (bInfo ? bInfo.nome : "Barca")) + '">' +
                   '<span class="flotta-boat-seg' + rotCls + '" style="' + segStyle + '"></span>' +
