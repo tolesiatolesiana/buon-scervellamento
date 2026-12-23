@@ -1,5 +1,5 @@
 /**
- * Bowling · Strike d'Asia (bonus del 22 dicembre).
+ * Bowling · Strike d'Asia (bonus del 23 dicembre, spostato dal 22).
  *
  * Tre tiri. Si trascina all'indietro e si rilascia (dito o mouse): la direzione è opposta al
  * trascinamento e la forza è la lunghezza. La palla rotola su una corsia con 10 birilli

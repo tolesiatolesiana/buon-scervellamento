@@ -13,7 +13,7 @@ Le **date e gli orari veri** di dicembre 2026 sono già in `config.js`. I giochi
   - **Puzzle · Il fotogramma frantumato** (normale, 5–6 dic) — 30 pezzi magnetici con incastri jigsaw, 3 immagini a rotazione.
   - **Dadi K-pop · Chi c'è sul dado?** (bonus, 9 dic) — 5 manche: un dado 3D gira per 10 secondi (nomi di gruppi K-pop in stampatello o forme geometriche), poi si scelgono i gruppi visti da un elenco fisso di 30 + «NON C'È». Punti: +1 per gruppo giusto, −1 per sbagliato (min 0 per manche), «NON C'È» giusto = 1; 15 punti in tutto per tutte; a parità vince il tempo netto. Gruppi, durata e manche si cambiano in `config.js` (`DADI_GRUPPI`, `DADI_REGOLE`). Nessuna musica di sottofondo.
   - **Emoji-rebus · Che canzone è?** (bonus, 16 dic) — 7 rebus di canzoni K-pop in emoji: titolo da un elenco di 14, gruppo dai 30 del gioco dei dadi, stellina se entrambi giusti. Ordine diverso per ogni giocatrice. Classifica: titoli, stelline, tempo netto. Nessun audio.
-  - **Bowling · Strike d'Asia** (bonus, 22 dic) — 3 tiri con la fionda sulla corsia: più birilli = domanda a scelta multipla più difficile (0 → consolazione 1 pt; 1–9 → punti = birilli; strike → bonus da 20). Domande diverse per ogni giocatrice (vedi sezione Bowling). Classifica: punti (max 60), poi tempo netto.
+  - **Bowling · Strike d'Asia** (bonus, 23 dic) — 3 tiri con la fionda sulla corsia: più birilli = domanda a scelta multipla più difficile (0 → consolazione 1 pt; 1–9 → punti = birilli; strike → bonus da 20). Domande diverse per ogni giocatrice (vedi sezione Bowling). Classifica: punti (max 60), poi tempo netto.
   - **Crittogramma · Messaggi cifrati** (normale, 11–13 dic) — 9 frasi di drama asiatici a simboli, a catena: la successiva si apre solo dopo aver decifrato la precedente e risposto a «da quale drama viene?» (stellina ⭐ se indovini; elenco fisso di 19 titoli, 2 tentativi o «salta»). Classifica: frasi decifrate, poi stelline, poi **momento di conclusione** (giorno e ora dell'ultima frase risolta). Dettagli nella sezione dedicata.
 - Tre motori già innestati, pronti da riempire: **cruciverba**, **crittogramma**, **musica**.
 - Nome/nickname salvato sul telefono, modificabile prima di iniziare.
@@ -165,7 +165,7 @@ node tests/verify.mjs
 
 Verificano lo stato dei giochi (prima / durante / dopo, compresi i confini esatti 20:00, 21:15, 16:00, 23:00 e il passaggio di giorno e di mese), il cronometro con pausa e persistenza, la coda offline, il completamento di Memory, Impiccato e Puzzle (rotazione immagini, aggancio magnetico, aiuto, indizio e titolo, stella, pausa/ripresa, salvataggio, classifica), la validità dei file e che la lista del Service Worker coincida con gli asset reali. Le anteprime mobile e desktop vengono salvate in `anteprime/`.
 
-## Bowling · «Strike d'Asia» (bonus del 22 dicembre)
+## Bowling · «Strike d'Asia» (bonus del 23 dicembre, spostato dal 22)
 
 Sostituisce l'Impiccato bis. Motore: `games/bowling.js`; domande: `data/bowling_domande.js`; regole in `config.js` (`BOWLING_REGOLE`).
 
@@ -181,7 +181,7 @@ Sostituisce l'Impiccato bis. Motore: `games/bowling.js`; domande: `data/bowling_
 
 Risposta sbagliata o tempo scaduto = 0. Quattro risposte a scelta multipla, pulsanti grandi, conto alla rovescia di 15 secondi (20 per lo strike; si cambia in `limits`). Massimo 60 punti (3 strike).
 
-**Classifica.** Prima i punti, a parità il tempo netto (la pausa non conta), come Dadi e Impiccato: `scoringMode: "bowling"` ha lo stesso punteggio ordinabile dei Dadi (`punti × 10000 + max(0, 9999 − secondi)`). Il foglio riceve `risposteEsatte` = punti, `totaleDomande` = 60, `errori` = risposte sbagliate: **non serve ridistribuire l'Apps Script** (`Code.gs` è invariato; la finestra del 22 dic era già in `FINESTRE_PUNTATE`). La classifica generale somma i punti come per gli altri bonus.
+**Classifica.** Prima i punti, a parità il tempo netto (la pausa non conta), come Dadi e Impiccato: `scoringMode: "bowling"` ha lo stesso punteggio ordinabile dei Dadi (`punti × 10000 + max(0, 9999 − secondi)`). Il foglio riceve `risposteEsatte` = punti, `totaleDomande` = 60, `errori` = risposte sbagliate: **non serve ridistribuire l'Apps Script** (`Code.gs` è invariato; il 23 dic l'ID `2026-12-23-bonus` non è in `FINESTRE_PUNTATE`, quindi l'Apps Script accetta i risultati senza controllo di finestra: la finestra 20:00–21:15 la fa rispettare il sito). La classifica generale somma i punti come per gli altri bonus.
 
 ### Domande diverse per ogni giocatrice
 Le 260 domande (consolazione 40, facile 60, media 60, difficile 60, strike 40) sono divise in **30 mazzetti privati da 8** (1 consolazione, 2 facili, 2 medie, 2 difficili, 1 strike), uno per «slot». Nessuna domanda sta in due mazzetti, quindi **due giocatrici con slot diversi non vedono mai la stessa domanda**, qualunque cosa tirino (e a ogni giocatrice la stessa domanda non esce due volte). Se una giocatrice fa più tiri nella stessa fascia (es. tre tiri da 7–9 birilli) e il suo mazzetto di quel livello finisce, pesca dal proprio mazzetto del livello più vicino: i punti restano quelli dei birilli. Restano 10 domande di consolazione e 10 strike di riserva.

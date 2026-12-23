@@ -15,7 +15,7 @@
  *  11–13 dic NORMALE  16:00 → 23:00            → crittogramma
  *  16 dic   BONUS    20:00–21:15              → emoji-rebus (motore musica.js)
  *  18–20 dic NORMALE  16:00 → 23:00            → scacco (Scacco...Matto!!: tabellone, sacchetti 1-2-3, vetro nascosto, torii)
- *  22 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
+ *  23 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
  *  24–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
  *  31 dic   NORMALE  16:00–23:00              → flotta
@@ -217,7 +217,7 @@ var DADI_REGOLE = {
 };
 
 /**
- * Bowling · Strike d'Asia (22 dic). Le 260 domande stanno in data/bowling_domande.js (solo impronte delle risposte).
+ * Bowling · Strike d'Asia (23 dic, spostato dal 22). Le 260 domande stanno in data/bowling_domande.js (solo impronte delle risposte).
  *  throws: tiri a testa · limits: secondi per rispondere (strike più lungo)
  *  slotOverrides: {"nickname": numero 1–30} per assegnare a mano un mazzetto di domande a una giocatrice
  *  slotRoster:    {"<hash>": slot 0–29} generato da  python3 tools/bowling_slots.py  (vedi README)
@@ -656,14 +656,14 @@ window.PiattaformaConfig = {
       data: Object.assign({}, SCACCO_REGOLE)
     },
     {
-      id: "2026-12-22-bonus",
+      id: "2026-12-23-bonus",
       type: "bonus",
       pace: "veloce",
       engine: "bowling",
       title: "Bowling · Strike d'Asia",
       subtitle: "3 tiri: più birilli abbatti, più la domanda su cinema e musica d'Asia è difficile (e vale)",
-      opensAt: "2026-12-22T20:00:00+01:00",
-      closesAt: "2026-12-22T21:15:00+01:00",
+      opensAt: "2026-12-23T20:00:00+01:00",
+      closesAt: "2026-12-23T21:15:00+01:00",
       scoringMode: "bowling",
       data: Object.assign({}, BOWLING_REGOLE)
     },

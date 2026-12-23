@@ -126,7 +126,7 @@ async function testLogic() {
     "2026-12-11-normale": "ven 11 dic 16:00 → dom 13 dic 23:00",
     "2026-12-16-bonus": "mer 16 dic · 20:00–21:15",
     "2026-12-18-normale": "ven 18 dic 16:00 → dom 20 dic 23:00",
-    "2026-12-22-bonus": "mar 22 dic · 20:00–21:15",
+    "2026-12-23-bonus": "mer 23 dic · 20:00–21:15",
     "2026-12-24-normale": "gio 24 dic 16:00 → dom 27 dic 23:00",
     "2026-12-29-bonus": "mar 29 dic · 20:00–21:15",
     "2026-12-31-normale": "gio 31 dic · 16:00–23:00"
@@ -1277,16 +1277,18 @@ function testSheetsScript() {
   expect("riga Risultati dadi: ParoleIndovinate = punti (risposteEsatte), tempo e errori", rDadi.length === 3 && rDadi[0][H.indexOf("ParoleIndovinate")] === 12 && rDadi[1][H.indexOf("ParoleIndovinate")] === 14 && rDadi[0][H.indexOf("TempoMs")] === 100000 && rDadi[0][H.indexOf("Errori")] === 1, JSON.stringify(rDadi[0]));
   const dadiRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-09-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
   expect("ClassificaGiochi dadi: più punti, poi tempo netto", dadiRank === "Ely,Fufi,Dida", dadiRank);
-  /* Bowling 22 dic: stessa riga dei dadi (ParoleIndovinate = punti), nessuna modifica a Code.gs */
-  const bbase = { gameId: "2026-12-22-bonus", titoloGioco: "Bowling · Strike d'Asia", tipo: "bonus", totaleDomande: 60, scoringMode: "bowling" };
-  [["Bea", 31, 150000, "2026-12-22T20:30:00+01:00"], ["Gea", 45, 400000, "2026-12-22T20:40:00+01:00"], ["Lea", 31, 120000, "2026-12-22T21:00:00+01:00"]].forEach(function (r) {
+  /* Bowling 23 dic: stessa riga dei dadi (ParoleIndovinate = punti), nessuna modifica a Code.gs */
+  const bbase = { gameId: "2026-12-23-bonus", titoloGioco: "Bowling · Strike d'Asia", tipo: "bonus", totaleDomande: 60, scoringMode: "bowling" };
+  [["Bea", 31, 150000, "2026-12-23T20:30:00+01:00"], ["Gea", 45, 400000, "2026-12-23T20:40:00+01:00"], ["Lea", 31, 120000, "2026-12-23T21:00:00+01:00"]].forEach(function (r) {
     const res = post(Object.assign({}, bbase, { playerName: r[0], risposteEsatte: r[1], errori: 1, tempoMs: r[2], tempoFormattato: "x", punteggio: r[1] * 10000, timestamp: r[3] }));
     expect("doPost bowling accetta " + r[0], res.ok === true && res.duplicate === false, JSON.stringify(res));
   });
-  const lateB = post(Object.assign({}, bbase, { playerName: "TardiB", risposteEsatte: 60, tempoMs: 1000, timestamp: "2026-12-22T21:15:00+01:00" }));
-  expect("doPost bowling rifiuta fuori dalla finestra 20:00–21:15", lateB.rejected === true);
-  const bowlRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-22-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
-  expect("ClassificaGiochi bowling: più punti, poi tempo netto", bowlRank === "Gea,Lea,Bea", bowlRank);
+  const lateB = post(Object.assign({}, bbase, { playerName: "TardiB", risposteEsatte: 60, tempoMs: 1000, timestamp: "2026-12-23T21:15:00+01:00" }));
+  expect("doPost bowling 23 dic: ID non in FINESTRE_PUNTATE di Code.gs (invariato) → accettato, finestra imposta dal sito", lateB.ok === true && !lateB.rejected, JSON.stringify(lateB));
+  const onTime23 = post(Object.assign({}, bbase, { playerName: "Sera23", risposteEsatte: 1, tempoMs: 999000, timestamp: "2026-12-23T20:30:00+01:00" }));
+  expect("doPost bowling accetta il 23 dic alle 20:30", onTime23.ok === true && !onTime23.rejected, JSON.stringify(onTime23));
+  const bowlRank = sheets.ClassificaGiochi.grid.filter(function (g) { return g[0] === "2026-12-23-bonus"; }).map(function (g) { return g[hg.indexOf("Giocatrice")]; }).join(",");
+  expect("ClassificaGiochi bowling: più punti, poi tempo netto", bowlRank === "TardiB,Gea,Lea,Bea,Sera23", bowlRank);
   /* Scacco...Matto!! 18–20 dic: ParoleIndovinate = fila raggiunta (12 = torii), nessuna modifica a Code.gs */
   const sbase = { gameId: "2026-12-18-normale", titoloGioco: "Scacco...Matto!!", tipo: "normale", totaleDomande: 12, scoringMode: "scacco" };
   [["Ada", 12, 900000, "2026-12-19T10:00:00+01:00"], ["Bia", 9, 100000, "2026-12-19T11:00:00+01:00"], ["Cora", 12, 400000, "2026-12-20T12:00:00+01:00"], ["Dea", 9, 80000, "2026-12-18T18:00:00+01:00"]].forEach(function (r) {
@@ -1420,7 +1422,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v29"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v30"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1594,7 +1596,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v29") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v30") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1616,7 +1618,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v29") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v30") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -3727,15 +3729,15 @@ async function testChrome() {
 }
 
 
-/* ——— Bowling · Strike d'Asia (22 dic) ——— */
+/* ——— Bowling · Strike d'Asia (23 dic) ——— */
 function testBowling() {
   console.log("\n== Bowling · Strike d'Asia ==");
   const ctx = loadPlatform();
   const Core = ctx.PiattaformaCore;
   const config = ctx.PiattaformaConfig;
   const bw = ctx.GameEngines.bowling;
-  const g = config.games.find(function (x) { return x.id === "2026-12-22-bonus"; });
-  expect("bowling: il 22 dic è il Bowling (bonus 20:00–21:15, scoringMode bowling)", g && g.engine === "bowling" && g.type === "bonus" && g.scoringMode === "bowling" && g.title === "Bowling · Strike d'Asia" && g.opensAt === "2026-12-22T20:00:00+01:00" && g.closesAt === "2026-12-22T21:15:00+01:00");
+  const g = config.games.find(function (x) { return x.id === "2026-12-23-bonus"; });
+  expect("bowling: il 23 dic è il Bowling (bonus 20:00–21:15, scoringMode bowling)", g && g.engine === "bowling" && g.type === "bonus" && g.scoringMode === "bowling" && g.title === "Bowling · Strike d'Asia" && g.opensAt === "2026-12-23T20:00:00+01:00" && g.closesAt === "2026-12-23T21:15:00+01:00");
   expect("bowling: motore ready, mount e API", bw && bw.ready === true && typeof bw.mount === "function" && typeof bw.simulate === "function");
   expect("bowling: howto (≥4 punti, parla di strike, 20 punti e conto alla rovescia) e formula", config.howto.bowling.length >= 4 && /STRIKE/.test(config.howto.bowling.join(" ")) && /20 punti/.test(config.howto.bowling.join(" ")) && /conto alla rovescia/.test(config.howto.bowling.join(" ")) && /60/.test(Core.FORMULE.bowling));
   const bank = ctx.BowlingDomande;
@@ -3887,10 +3889,10 @@ async function testBowlingBrowser() {
         if (b) { b.click(); return true; }
         return false;
       });
-      expect(name + ": ?preview=scervella26 mostra e apre il Bowling del 22 dic", opened === true);
+      expect(name + ": ?preview=scervella26 mostra e apre il Bowling del 23 dic", opened === true);
       await page.waitForSelector("#btn-inizia");
       const pre = await page.evaluate(function () { return document.body.innerText; });
-      expect(name + ": schermata iniziale con regole in italiano (trascina, strike, conto alla rovescia)", /Bowling · Strike d'Asia/.test(pre) && /STRIKE/.test(pre) && /conto alla rovescia/.test(pre) && /mar 22 dic/.test(pre));
+      expect(name + ": schermata iniziale con regole in italiano (trascina, strike, conto alla rovescia)", /Bowling · Strike d'Asia/.test(pre) && /STRIKE/.test(pre) && /conto alla rovescia/.test(pre) && /mer 23 dic/.test(pre));
       await page.screenshot({ path: path.join(ANTEPRIME, "bowling-" + name + "-1-regole.png"), fullPage: true });
       await page.click("#btn-inizia");
       await page.waitForSelector("#bw-canvas");
