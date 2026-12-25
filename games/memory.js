@@ -1,5 +1,5 @@
 /**
- * Motore Memory a 3 step progressivi (gioco normale, 24–27 dic).
+ * Motore Memory a 3 step progressivi (gioco normale, 25–27 dic).
  *   Step 1: 10 tessere (5 coppie)  — Simbolo K-pop B/N ↔ Nome gruppo
  *   Step 2: 20 tessere (10 coppie) — Ritratto attore ↔ Nome attore
  *   Step 3: 30 tessere (15 coppie) — Fotogramma drama ↔ Titolo drama

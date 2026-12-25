@@ -16,7 +16,7 @@
  *  16 dic   BONUS    20:00–21:15              → emoji-rebus (motore musica.js)
  *  18–20 dic NORMALE  16:00 → 23:00            → scacco (Scacco...Matto!!: tabellone, sacchetti 1-2-3, vetro nascosto, torii)
  *  23 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
- *  24–27 dic NORMALE  16:00 → 23:00            → memory
+ *  25–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
  *  31 dic   NORMALE  16:00–23:00              → flotta
  *
@@ -511,7 +511,7 @@ window.PiattaformaConfig = {
       "Tre step progressivi a catena (si sblocca il successivo completando il precedente): Step 1 da 10 tessere (simboli K-pop in bianco e nero ↔ nomi dei gruppi), Step 2 da 20 tessere (ritratti ↔ nomi degli attori), Step 3 da 30 tessere (fotogrammi di drama ↔ titoli).",
       "Ogni giocatrice riceve una selezione casuale diversa dall'archivio e posizioni mescolate. Quando giri una carta, la barra in alto la mostra ingrandita per distinguerla bene anche da telefono.",
       "Punteggio: ogni coppia giusta vale +1 punto (fino a 30). Se trovi 3 coppie giuste di seguito senza errori, guadagni +1 punto bonus (conteggiato in una colonna a parte e sommato al totale). Dopo un errore, dopo il +1 o al cambio di step la serie riparte da 0.",
-      "Hai 4 giorni: puoi mettere in pausa o chiudere e riprendere quando vuoi (usa sempre lo stesso browser). In classifica conta il Totale (Coppie + Bonus 3×); a parità, il tempo netto più breve e poi l'ordine di consegna."
+      "Hai 3 giorni: puoi mettere in pausa o chiudere e riprendere quando vuoi (usa sempre lo stesso browser). In classifica conta il Totale (Coppie + Bonus 3×); a parità, il tempo netto più breve e poi l'ordine di consegna."
     ],
     dadi: [
       "Cinque manche, un dado per manche: gira per 10 secondi e mostra, faccia dopo faccia, i NOMI di gruppi K-pop (in stampatello) o forme geometriche. Poi sparisce.",
@@ -674,7 +674,7 @@ window.PiattaformaConfig = {
       engine: "memory",
       title: "Memory · Icone d'Asia",
       subtitle: "3 step a salire (10, 20 e 30 tessere): simboli K-pop, attori e fotogrammi di drama",
-      opensAt: "2026-12-24T16:00:00+01:00",
+      opensAt: "2026-12-25T16:00:00+01:00",
       closesAt: "2026-12-27T23:00:00+01:00",
       scoringMode: "memory",
       data: {

@@ -127,7 +127,7 @@ async function testLogic() {
     "2026-12-16-bonus": "mer 16 dic · 20:00–21:15",
     "2026-12-18-normale": "ven 18 dic 16:00 → dom 20 dic 23:00",
     "2026-12-23-bonus": "mer 23 dic · 20:00–21:15",
-    "2026-12-24-normale": "gio 24 dic 16:00 → dom 27 dic 23:00",
+    "2026-12-24-normale": "ven 25 dic 16:00 → dom 27 dic 23:00",
     "2026-12-29-bonus": "mar 29 dic · 20:00–21:15",
     "2026-12-31-normale": "gio 31 dic · 16:00–23:00"
   };
@@ -182,7 +182,8 @@ async function testLogic() {
   const during56 = ms("2026-12-05T18:00:00+01:00");
   expect("durante 5-6 dic solo quella puntata è aperta", Core.getGameStatus(normale56, during56) === "open" && games.filter(function (g) { return Core.getGameStatus(g, during56) === "open"; }).length === 1);
   expect("Memory locked prima del 24 dic", Core.getGameStatus(memory, during56) === "locked");
-  expect("Memory aperto nel suo intervallo", Core.getGameStatus(memory, ms("2026-12-25T10:00:00+01:00")) === "open");
+  expect("Memory ancora chiuso il 25 dic alle 10:00 (apre alle 16:00)", Core.getGameStatus(memory, ms("2026-12-25T10:00:00+01:00")) === "locked");
+  expect("Memory aperto nel suo intervallo", Core.getGameStatus(memory, ms("2026-12-25T17:00:00+01:00")) === "open");
   expect("Memory chiuso dopo il 27 dic alle 23:00", Core.getGameStatus(memory, ms("2026-12-27T23:00:00+01:00")) === "closed");
 
   /* Nebbia: copre le puntate future tranne quella aperta o, se nessuna è aperta, la prossima. */
@@ -1422,7 +1423,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v30"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v31"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1596,7 +1597,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v30") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v31") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1618,7 +1619,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v30") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v31") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -1745,7 +1746,7 @@ async function testChrome() {
             timer: !!document.getElementById("timer-readout")
           };
         });
-        expect(name + ": schermata iniziale Memory con data e tipo, cronometro ancora fermo", preMem.badge === "NORMALE" && /24 dic/.test(preMem.window) && preMem.how && !preMem.timer, JSON.stringify(preMem));
+        expect(name + ": schermata iniziale Memory con data e tipo, cronometro ancora fermo", preMem.badge === "NORMALE" && /25 dic/.test(preMem.window) && preMem.how && !preMem.timer, JSON.stringify(preMem));
         await clickPregameStart(page);
         await page.waitForSelector(".memory-board, .board-live", { timeout: 8000 });
         await sleep(400);
@@ -2606,7 +2607,7 @@ async function testChrome() {
           { id: "2026-12-11-normale", engine: "crittogramma", type: "NORMALE", day: /ven 11 dic/, hours: /16:00/ },
           { id: "2026-12-16-bonus", engine: "musica", type: "BONUS", day: /mer 16 dic/, hours: /20:00/ },
           { id: "2026-12-18-normale", engine: "scacco", type: "NORMALE", day: /ven 18 dic/, hours: /16:00/ },
-          { id: "2026-12-24-normale", engine: "memory", type: "NORMALE", day: /gio 24 dic/, hours: /16:00/ }
+          { id: "2026-12-24-normale", engine: "memory", type: "NORMALE", day: /ven 25 dic/, hours: /16:00/ }
         ];
         for (const g of engines) {
           await page.evaluate(function (id) {
