@@ -668,7 +668,7 @@ window.PiattaformaConfig = {
       data: Object.assign({}, BOWLING_REGOLE)
     },
     {
-      id: "2026-12-24-normale",
+      id: "2026-12-25-normale",
       type: "normale",
       pace: "impegnativo",
       engine: "memory",
