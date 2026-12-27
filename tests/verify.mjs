@@ -70,7 +70,9 @@ function loadPlatform() {
     "games/bowling.js",
     "data/scacco_domande.js",
     "games/scacco.js",
-    "games/flotta.js"
+    "games/flotta.js",
+    "data/ruota_archivio.js",
+    "games/ruota.js"
   ];
   for (const f of files) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
@@ -95,7 +97,7 @@ async function testLogic() {
   const config = ctx.PiattaformaConfig;
   const engines = ctx.GameEngines;
 
-  expect("core e config caricati", !!(Core && config && Array.isArray(config.games) && config.games.length === 10));
+  expect("core e config caricati", !!(Core && config && Array.isArray(config.games) && config.games.length === 11));
   expect("sheetsEndpoint è una stringa (vuota in demo)", typeof config.sheetsEndpoint === "string");
 
   const games = config.games;
@@ -107,10 +109,10 @@ async function testLogic() {
   const musica = games.find(function (g) { return g.engine === "musica"; });
   const ms = function (iso) { return new Date(iso).getTime(); };
 
-  expect("5 bonus e 5 normali", games.filter(function (g) { return g.type === "bonus"; }).length === 5 && games.filter(function (g) { return g.type === "normale"; }).length === 5);
+  expect("5 bonus e 6 normali", games.filter(function (g) { return g.type === "bonus"; }).length === 5 && games.filter(function (g) { return g.type === "normale"; }).length === 6);
   expect("bonus con pace veloce", games.filter(function (g) { return g.type === "bonus"; }).every(function (g) { return g.pace === "veloce"; }));
   expect("normali con pace impegnativo", games.filter(function (g) { return g.type === "normale"; }).every(function (g) { return g.pace === "impegnativo"; }));
-  expect("id univoci", new Set(games.map(function (g) { return g.id; })).size === 10);
+  expect("id univoci", new Set(games.map(function (g) { return g.id; })).size === 11);
   expect("finestre in ordine cronologico", games.every(function (g, i) {
     if (i === 0) return true;
     return ms(g.opensAt) > ms(games[i - 1].opensAt);
@@ -167,7 +169,7 @@ async function testLogic() {
   const beforeAll = ms("2026-11-30T12:00:00+01:00");
   const afterMonth = ms("2027-01-01T00:00:00+01:00");
   expect("30 nov: tutte locked (passaggio di mese prima dell'avvio)", games.every(function (g) { return Core.getGameStatus(g, beforeAll) === "locked"; }));
-  expect("1 gen 2027: tutte chiuse (passaggio di mese dopo la fine)", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === "closed"; }));
+  expect("1 gen 2027: tutte chiuse (passaggio di mese dopo la fine)", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === (g.id === "2027-01-06-normale" ? "locked" : "closed"); }));
   expect("l'opzione preview sblocca i locked in 'preview' (solo con il codice, lato app)", Core.getGameStatus(bonus3, beforeAll, { preview: true }) === "preview");
   expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
   expect("preview non riapre dopo Capodanno", Core.getGameStatus(normale31, afterMonth, { preview: true }) === "closed");
@@ -200,11 +202,11 @@ async function testLogic() {
   const day4 = ms("2026-12-04T12:00:00+01:00");
   expect("formatOpenDay senza orario", Core.formatOpenDay(bonus3) === "gio 3 dic" && Core.formatOpenDay(normale56) === "sab 5 dic");
   expect("19:00 del 3 dic: la prossima è il bonus di stasera", Core.nextUpcomingGame(games, eve3) && Core.nextUpcomingGame(games, eve3).id === "2026-12-03-bonus");
-  expect("19:00 del 3 dic: stasera visibile, le altre 9 sotto nebbia", !Core.isFogged(bonus3, eve3, { games: games }) && fogIds(eve3).length === 9 && fogIds(eve3)[0] === "2026-12-05-normale" && fogIds(eve3).indexOf("2026-12-03-bonus") === -1);
-  expect("20:10 del 3 dic: la puntata aperta resta visibile, le future sotto nebbia", Core.getGameStatus(bonus3, mid3) === "open" && !Core.isFogged(bonus3, mid3, { games: games }) && fogIds(mid3).length === 9 && Core.nextUpcomingGame(games, mid3).id === "2026-12-05-normale");
-  expect("4 dic: il 3 è chiuso e visibile, il 5 (prossimo) visibile, i successivi sotto nebbia", Core.getGameStatus(bonus3, day4) === "closed" && !Core.isFogged(bonus3, day4, { games: games }) && !Core.isFogged(normale56, day4, { games: games }) && Core.isFogged(byId("2026-12-09-bonus"), day4, { games: games }) && fogIds(day4).length === 8);
+  expect("19:00 del 3 dic: stasera visibile, le altre 9 sotto nebbia", !Core.isFogged(bonus3, eve3, { games: games }) && fogIds(eve3).length === 10 && fogIds(eve3)[0] === "2026-12-05-normale" && fogIds(eve3).indexOf("2026-12-03-bonus") === -1);
+  expect("20:10 del 3 dic: la puntata aperta resta visibile, le future sotto nebbia", Core.getGameStatus(bonus3, mid3) === "open" && !Core.isFogged(bonus3, mid3, { games: games }) && fogIds(mid3).length === 10 && Core.nextUpcomingGame(games, mid3).id === "2026-12-05-normale");
+  expect("4 dic: il 3 è chiuso e visibile, il 5 (prossimo) visibile, i successivi sotto nebbia", Core.getGameStatus(bonus3, day4) === "closed" && !Core.isFogged(bonus3, day4, { games: games }) && !Core.isFogged(normale56, day4, { games: games }) && Core.isFogged(byId("2026-12-09-bonus"), day4, { games: games }) && fogIds(day4).length === 9);
   expect("in anteprima nessuna nebbia", games.every(function (g) { return Core.isFogged(g, eve3, { preview: true, games: games }) === false; }));
-  expect("30 nov: visibile solo la prima puntata, le altre sotto nebbia", !Core.isFogged(bonus3, beforeAll, { games: games }) && fogIds(beforeAll).length === 9);
+  expect("30 nov: visibile solo la prima puntata, le altre sotto nebbia", !Core.isFogged(bonus3, beforeAll, { games: games }) && fogIds(beforeAll).length === 10);
 
   /* Timer pause / resume / persistenza */
   const t = new Core.TimerEngine();
@@ -1405,7 +1407,7 @@ function testFilesAndSw() {
     "manifest.webmanifest", "sw.js", "README.md",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js",
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js", "data/ruota_archivio.js", "games/ruota.js",
     "google-apps-script/Code.gs",
     "assets/mascotte_scervellamento.webp", "assets/mascotte_scervellamento.png",
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
@@ -1423,7 +1425,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v32"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v33"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1463,7 +1465,7 @@ function testFilesAndSw() {
   const jsFiles = ["core.js", "config.js", "app.js", "sw.js",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js"];
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js", "data/ruota_archivio.js", "games/ruota.js"];
   jsFiles.forEach(function (f) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
     try {
@@ -1597,7 +1599,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v32") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v33") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1619,7 +1621,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v32") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v33") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -2462,14 +2464,14 @@ async function testChrome() {
             preview: document.getElementById("preview-banner") && !document.getElementById("preview-banner").classList.contains("hidden"),
             unlock: /Si sblocca tra/.test(document.body.innerText),
             disabled: Array.from(document.querySelectorAll("article.game-card .btn[disabled]")).filter(function (b) { return /Ancora chiuso/.test(b.textContent); }).length,
-            fogHasDate: fogged.every(function (c) { return /dic/i.test(c.innerText) && /Sorpresa/.test(c.innerText); }),
+            fogHasDate: fogged.every(function (c) { return /(dic|gen)/i.test(c.innerText) && /Sorpresa/.test(c.innerText); }),
             fogLeak: leak.test(fogText),
             fogAria: fogged.map(function (c) { return c.getAttribute("aria-label") || ""; }).join(" | "),
             fogAriaLeak: fogged.some(function (c) { return leak.test(c.getAttribute("aria-label") || ""); })
           };
         });
         expect(name + ": home senza anteprima — visibile solo stasera (3 dic), 9 sotto nebbia, nessun pulsante di apertura",
-          home.n === 10 && home.locked === 10 && home.fogged === 9 && home.visibleN === 1 && home.visibleId === "2026-12-03-bonus" && /Impiccato/.test(home.visibleText) && home.openBtns === 0 && home.disabled === 1 && home.unlock && !home.preview && home.fogHasDate && !home.fogLeak && !home.fogAriaLeak,
+          home.n === 11 && home.locked === 11 && home.fogged === 10 && home.visibleN === 1 && home.visibleId === "2026-12-03-bonus" && /Impiccato/.test(home.visibleText) && home.openBtns === 0 && home.disabled === 1 && home.unlock && !home.preview && home.fogHasDate && !home.fogLeak && !home.fogAriaLeak,
           JSON.stringify(home).slice(0, 800));
         if (shots.home || shots.nebbia) {
           const shotPath = shots.nebbia || shots.home;
@@ -2497,7 +2499,7 @@ async function testChrome() {
             openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length
           };
         });
-        expect(name + ": ?preview=1 non sblocca i giochi futuri (nebbia sulle 9 successive)", info.locked === 10 && info.fogged === 9 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
+        expect(name + ": ?preview=1 non sblocca i giochi futuri (nebbia sulle 9 successive)", info.locked === 11 && info.fogged === 10 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
         await t.ctx.close();
       }
 
@@ -2565,7 +2567,7 @@ async function testChrome() {
           };
         });
         expect(name + ": anteprima scervella26 — nessuna nebbia, tutti i titoli visibili e apribili",
-          prev.fogged === 0 && prev.openBtns === 10 && prev.titles && prev.preview, JSON.stringify(prev));
+          prev.fogged === 0 && prev.openBtns === 11 && prev.titles && prev.preview, JSON.stringify(prev));
         await t.ctx.close();
       }
 
@@ -2589,7 +2591,7 @@ async function testChrome() {
           };
         });
         expect(name + ": alle 20:10 del 3 dic l'Impiccato è aperto e visibile, 9 puntate sotto nebbia",
-          !openNow.tonightFog && openNow.tonightTitle && openNow.tonightOpen && openNow.fogged === 9 && !openNow.leak,
+          !openNow.tonightFog && openNow.tonightTitle && openNow.tonightOpen && openNow.fogged === 10 && !openNow.leak,
           JSON.stringify(openNow));
         await t.ctx.close();
       }
@@ -4284,6 +4286,7 @@ async function main() {
   testFilesAndSw();
   testBowling();
   testScacco();
+  testRuota();
   if (!process.env.SOLO_LOGICA) { await testChrome(); await testBowlingBrowser(); await testScaccoBrowser(); }
   const passed = results.filter(function (r) { return r.pass; }).length;
   const failed = results.filter(function (r) { return !r.pass; }).length;
@@ -4300,3 +4303,196 @@ main().catch(function (err) {
   console.error(err);
   process.exit(1);
 });
+
+function testRuota() {
+  console.log("\n== Ruota della Fortuna · Epifania d'Oriente (6 gennaio 2027) ==");
+  const ctx = loadPlatform();
+  const Core = ctx.PiattaformaCore;
+  const engines = ctx.GameEngines;
+  const config = ctx.PiattaformaConfig;
+  const R = engines.ruota;
+  const A = ctx.RUOTA_ARCHIVIO;
+  const g = config.games.find(function (x) { return x.id === "2027-01-06-normale"; });
+  expect("ruota: slot 6 gennaio 2027 normale 16:00–23:00", !!g && g.engine === "ruota" && g.type === "normale" && g.pace === "impegnativo" && g.opensAt === "2027-01-06T16:00:00+01:00" && g.closesAt === "2027-01-06T23:00:00+01:00" && g.title === "Ruota della Fortuna · Epifania d'Oriente", g && JSON.stringify({ e: g.engine, o: g.opensAt, c: g.closesAt }));
+  expect("ruota: motore ready", R && R.ready === true && typeof R.mount === "function");
+  if (!R || !A || !g) return;
+  const ms = function (iso) { return Date.parse(iso); };
+  expect("ruota: chiusa prima delle 16:00, aperta nella finestra, chiusa alle 23:00",
+    Core.getGameStatus(g, ms("2027-01-06T15:59:00+01:00")) === "locked" && Core.getGameStatus(g, ms("2027-01-06T16:00:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T22:59:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T23:00:00+01:00")) === "closed");
+  const howto = (config.howto && config.howto.ruota || []).join(" ");
+  expect("ruota: regolamento in-game con punti totali, spareggio tempo netto e Bancarotta con 3 frasi nuove",
+    /più punti totali/.test(howto) && /tempo netto più breve/.test(howto) && /BANCAROTTA azzera tutto/.test(howto) && /3 frasi nuove/.test(howto));
+
+  const D = g.data;
+  const key = ctx.RUOTA_REGOLE.chiave;
+  const dec = function (it) { return R.decode(it.x, key); };
+  const P = A.primarie, S = A.riserva;
+  expect("ruota: 90 frasi primarie (30 set da 3) + 36 di riserva Bancarotta = 126", P.length === 90 && S.length === 36, P.length + "+" + S.length);
+  const all = P.concat(S).map(dec);
+  expect("ruota: tutte le 126 frasi sono uniche", new Set(all).size === 126 && new Set(all.map(function (f) { return f.replace(/[^A-Z0-9]/g, ""); })).size === 126);
+  expect("ruota: solo A–Z, numeri, spazi, apostrofi e trattini", all.every(function (f) { return /^[A-Z0-9]+([ '\-][A-Z0-9]+)*$/.test(f); }), all.filter(function (f) { return !/^[A-Z0-9]+([ '\-][A-Z0-9]+)*$/.test(f); }).join(", "));
+  expect("ruota: frasi brevi (max 34 caratteri)", all.every(function (f) { return f.length <= 34; }), Math.max.apply(null, all.map(function (f) { return f.length; })) + " max");
+  const src = fs.readFileSync(path.join(ROOT, "data/ruota_archivio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "games/ruota.js"), "utf8");
+  expect("ruota: nessuna frase in chiaro nei file pubblici", all.every(function (f) { return src.indexOf(f) === -1; }), all.filter(function (f) { return src.indexOf(f) !== -1; }).join(", "));
+  const setsOk = [];
+  for (let s = 0; s < 30; s++) {
+    const items = P.filter(function (p) { return p.set === s; });
+    setsOk.push(items.length === 3 && new Set(items.map(function (p) { return p.cat; })).size === 3);
+  }
+  expect("ruota: ogni set primario ha 3 frasi di 3 categorie diverse", setsOk.every(Boolean));
+
+  /* Assegnazione: 16 giocatrici in classifica + 2 organizzatrici, slot tutti diversi; nuove arrivate negli slot liberi */
+  const rosterNames = ["Nilli", "Immaolla", "Makino", "@MariannaMauro", "Daniela Mantegazza", "Lucia Del Col", "@Haruka_Godai", "miakaxyz", "@LaraM78", "rosaria esposito", "anna maria rosaria albero", "Sabrina", "AnnaMariaRosariaAlbero", "Elisa Massi", "Midori Misaki", "lunapepe", "Francesca", "Tolesia Tolesiana"];
+  const slots = rosterNames.map(function (n) { return R.assignSlot(n, D); });
+  expect("ruota: le 18 giocatrici note hanno 18 set diversi", new Set(slots).size === 18, slots.join(","));
+  expect("ruota: stesso nickname (maiuscole/spazi) = stesso set", R.assignSlot("nilli", D) === R.assignSlot("  Nilli ", D) && R.assignSlot("ELISÀ MASSI".replace("À", "A"), D) === R.assignSlot("Elisa Massi", D));
+  const phrasesOf = function (n) { return R.createState(D, { playerName: n }).rounds.map(function (r) { return r.phrase; }); };
+  const seenAll = {};
+  let overlap = false;
+  rosterNames.forEach(function (n) { phrasesOf(n).forEach(function (f) { if (seenAll[f]) overlap = true; seenAll[f] = n; }); });
+  expect("ruota: nessuna frase primaria condivisa tra le giocatrici note", !overlap);
+  const newcomers = [];
+  for (let i = 0; i < 12; i++) newcomers.push("Nuova Giocatrice " + i);
+  const newSlots = newcomers.map(function (n) { return R.assignSlot(n, D); });
+  expect("ruota: le nuove arrivate vanno negli slot liberi 18–29", newSlots.every(function (s) { return s >= 18 && s <= 29; }), newSlots.join(","));
+  const many = {};
+  let coll = 0;
+  for (let i = 0; i < 400; i++) { const n = "Ospite" + i; const s = R.assignSlot(n, D); if (slots.indexOf(s) !== -1) coll++; }
+  expect("ruota: nessun nickname nuovo finisce nel set di una giocatrice nota", coll === 0, coll + " collisioni");
+
+  /* Ruota */
+  const W = R.WEDGES;
+  const kinds = W.map(function (w) { return w.kind; });
+  expect("ruota: 16 spicchi, 11 punti, 1 ×2, 1 −150, 1 −250, 1 DIMEZZA, 1 BANCAROTTA",
+    W.length === 16 && kinds.filter(function (k) { return k === "punti"; }).length === 11 && kinds.filter(function (k) { return k === "doppio"; }).length === 1 && W.filter(function (w) { return w.kind === "meno" && w.value === 150; }).length === 1 && W.filter(function (w) { return w.kind === "meno" && w.value === 250; }).length === 1 && kinds.filter(function (k) { return k === "dimezza"; }).length === 1 && kinds.filter(function (k) { return k === "bancarotta"; }).length === 1);
+  const idxOf = function (pred) { return W.findIndex(pred); };
+  const iP = function (v) { return idxOf(function (w) { return w.kind === "punti" && w.value === v; }); };
+
+  /* Consonante presente: valore × occorrenze */
+  let st = R.createState(D, { playerName: "Nilli" });
+  const phr = st.rounds[0].phrase; /* SQUID GAME */
+  let res = R.applyWedge(st, iP(300), D);
+  expect("ruota: spicchio punti → scelta consonante", res.event === "points" && res.state.phase === "consonant");
+  res = R.chooseConsonant(res.state, "S", D);
+  const kS = phr.split("").filter(function (c) { return c === "S"; }).length;
+  expect("ruota: consonante presente vale spicchio × occorrenze", res.event === "hit" && res.state.score === 300 * kS && res.state.rounds[0].revealed.indexOf("S") !== -1, phr + " " + res.state.score);
+  st = res.state;
+  /* consonante assente: −150, errore contato, mai sotto zero */
+  res = R.applyWedge(st, iP(200), D);
+  const absent = "ZQXJK".split("").find(function (c) { return phr.indexOf(c) === -1; });
+  res = R.chooseConsonant(res.state, absent, D);
+  expect("ruota: consonante assente −150 e +1 errore", res.event === "miss" && res.state.score === 300 * kS - 150 && res.state.errori === 1);
+  st = res.state;
+  expect("ruota: consonante già chiamata rifiutata", R.chooseConsonant(R.applyWedge(st, iP(200), D).state, "S", D).event === "already");
+  expect("ruota: una vocale non si può chiamare come consonante", R.chooseConsonant(R.applyWedge(st, iP(200), D).state, "A", D).event === "invalid");
+
+  /* ×2 */
+  let d = R.createState(D, { playerName: "Nilli" });
+  d = R.applyWedge(d, idxOf(function (w) { return w.kind === "doppio"; }), D).state;
+  expect("ruota: ×2 si attiva e si rigira", d.doubleNext === true && d.phase === "spin");
+  d = R.applyWedge(d, idxOf(function (w) { return w.kind === "meno" && w.value === 150; }), D).state;
+  expect("ruota: ×2 resta attivo dopo uno spicchio penalità", d.doubleNext === true);
+  d = R.applyWedge(d, iP(250), D).state;
+  d = R.chooseConsonant(d, "S", D).state;
+  expect("ruota: ×2 raddoppia la prossima consonante trovata", d.score === 250 * kS * 2 && d.doubleNext === false, String(d.score));
+
+  /* penalità spicchi */
+  let p = R.createState(D, { playerName: "Nilli" });
+  p.score = 1000;
+  p = R.applyWedge(p, idxOf(function (w) { return w.kind === "meno" && w.value === 250; }), D).state;
+  expect("ruota: spicchio −250", p.score === 750 && p.phase === "spin");
+  p = R.applyWedge(p, idxOf(function (w) { return w.kind === "dimezza"; }), D).state;
+  expect("ruota: DIMEZZA dimezza il totale", p.score === 375);
+  p.score = 100;
+  p = R.applyWedge(p, idxOf(function (w) { return w.kind === "meno" && w.value === 150; }), D).state;
+  expect("ruota: il punteggio non scende sotto 0", p.score === 0);
+
+  /* vocali */
+  let v = R.createState(D, { playerName: "Nilli" });
+  expect("ruota: vocale non acquistabile sotto i 200 punti", R.canBuyVowel(v, D) === false && R.buyVowel(v, "A", D).event === "blocked");
+  v.score = 500;
+  const vow = "AEIOU".split("").find(function (c) { return phr.indexOf(c) !== -1; });
+  res = R.buyVowel(v, vow, D);
+  expect("ruota: vocale presente costa 200 e si svela", res.event === "hit" && res.state.score === 300 && res.state.rounds[0].revealed.indexOf(vow) !== -1);
+  const vowNo = "AEIOU".split("").find(function (c) { return phr.indexOf(c) === -1; });
+  res = R.buyVowel(res.state, vowNo, D);
+  expect("ruota: vocale assente costa comunque 200", res.event === "miss" && res.state.score === 100);
+
+  /* soluzione */
+  let so = R.createState(D, { playerName: "Nilli" });
+  const hidden0 = R.hiddenCount(so.rounds[0]);
+  res = R.solve(so, "frase sbagliata", D);
+  expect("ruota: soluzione sbagliata −250 (min 0) e +1 errore", res.event === "wrong" && res.state.score === 0 && res.state.errori === 1);
+  so.score = 400;
+  res = R.solve(so, "  " + phr.toLowerCase().replace(/ /g, "  ") + "!! ", D);
+  expect("ruota: soluzione giusta normalizzata (maiuscole, spazi, punteggiatura) +300 +25 per lettera coperta",
+    res.event === "solved" && res.state.score === 400 + 300 + 25 * hidden0 && res.state.phase === "roundDone" && res.state.rounds[0].done, res.state.score + " vs " + (400 + 300 + 25 * hidden0));
+  expect("ruota: apostrofo ignorato nel confronto", R.normalizeAnswer("god's menu") === R.normalizeAnswer("GODS MENU") && R.normalizeAnswer("Start-Up") === "STARTUP");
+
+  /* completamento lettera per lettera +150 e fine partita */
+  let c = R.createState(D, { playerName: "Nilli" });
+  for (let round = 0; round < 3; round++) {
+    const rp = c.rounds[c.roundIndex].phrase;
+    const letters = Array.from(new Set(rp.replace(/[^A-Z0-9]/g, "").split("")));
+    for (const L of letters) {
+      if (c.rounds[c.roundIndex].done) break;
+      if ("AEIOU".indexOf(L) !== -1) {
+        c.score = Math.max(c.score, 200);
+        c = R.buyVowel(c, L, D).state;
+      } else {
+        c = R.applyWedge(c, iP(100), D).state;
+        if (c.phase === "consonant") c = R.chooseConsonant(c, L, D).state;
+      }
+    }
+    expect("ruota: manche " + (round + 1) + " completata scoprendo tutte le lettere", c.phase === "roundDone" && c.rounds[round].solvedBy === "lettere" && c.rounds[round].bonus === 150);
+    c = R.nextRound(c);
+  }
+  expect("ruota: partita completa dopo 3 manche", R.isComplete(c) === true);
+  const sc = R.scoreFromState(c, g, 123000);
+  expect("ruota: risultato con punteggio totale, 3/3 manche, tempo netto", sc.punteggio === c.score && sc.risposteEsatte === 3 && sc.totaleDomande === 3 && sc.elapsedMs === 123000 && sc.ruota === true, JSON.stringify(sc));
+
+  /* BANCAROTTA */
+  let b = R.createState(D, { playerName: "Lucia Del Col" });
+  b = R.solve(b, b.rounds[0].phrase, D).state;
+  b = R.nextRound(b);
+  b = R.applyWedge(b, iP(500), D).state;
+  const cons2 = b.rounds[1].phrase.split("").find(function (ch) { return /[A-Z]/.test(ch) && "AEIOU".indexOf(ch) === -1; });
+  b = R.chooseConsonant(b, cons2, D).state;
+  b.errori = 2;
+  const beforeIds = b.rounds.map(function (r) { return r.id; });
+  const beforePhr = b.rounds.map(function (r) { return r.phrase; });
+  expect("ruota: prima della Bancarotta punteggio > 0 e manche 2", b.score > 0 && b.roundIndex === 1, String(b.score));
+  const bb = R.applyWedge(b, idxOf(function (w) { return w.kind === "bancarotta"; }), D);
+  const b2 = bb.state;
+  expect("ruota BANCAROTTA: punteggio totale azzerato a 0", bb.event === "bancarotta" && b2.score === 0);
+  expect("ruota BANCAROTTA: ritorno alla manche 1/3 (roundIndex === 0)", b2.roundIndex === 0 && b2.rounds.every(function (r) { return !r.done && r.revealed.length === 0; }));
+  const newPhr = b2.rounds.map(function (r) { return r.phrase; });
+  expect("ruota BANCAROTTA: 3 nuove frasi tutte diverse dalle 3 precedenti", newPhr.length === 3 && newPhr.every(function (f) { return beforePhr.indexOf(f) === -1; }) && b2.rounds.every(function (r) { return beforeIds.indexOf(r.id) === -1; }), beforePhr.join(" / ") + " → " + newPhr.join(" / "));
+  expect("ruota BANCAROTTA: conteggio bancarotte +1 ed errori conservati", b2.bancarottaCount === 1 && b2.errori === 2);
+  expect("ruota BANCAROTTA: le nuove frasi vengono dal mazzo di riserva", b2.rounds.every(function (r) { return /^r/.test(r.id); }));
+  let b3 = R.nextRound(b2);
+  expect("ruota BANCAROTTA: dopo l'avviso si riparte girando la ruota", b3.phase === "spin" && b3.roundIndex === 0);
+  /* seconda bancarotta: ancora frasi nuove */
+  const secondPrev = b3.rounds.map(function (r) { return r.phrase; });
+  const b4 = R.applyWedge(b3, idxOf(function (w) { return w.kind === "bancarotta"; }), D).state;
+  expect("ruota BANCAROTTA: seconda Bancarotta con altre 3 frasi mai viste", b4.bancarottaCount === 2 && b4.rounds.every(function (r) { return secondPrev.indexOf(r.phrase) === -1 && beforePhr.indexOf(r.phrase) === -1; }));
+  /* determinismo e differenza tra giocatrici */
+  const seq = function (n) {
+    let s = R.createState(D, { playerName: n });
+    const out = [];
+    for (let k = 0; k < 12; k++) {
+      s = R.applyWedge(s, idxOf(function (w) { return w.kind === "bancarotta"; }), D).state;
+      out.push(s.rounds.map(function (r) { return r.id; }).join(","));
+      s = R.nextRound(s);
+    }
+    return out;
+  };
+  const s1 = seq("Makino"), s1b = seq("makino"), s2 = seq("Immaolla");
+  expect("ruota BANCAROTTA: rilanci deterministici per nickname", JSON.stringify(s1) === JSON.stringify(s1b));
+  const flat1 = s1.join(",").split(",");
+  expect("ruota BANCAROTTA: 12 rilanci senza ripetere frasi già viste", new Set(flat1).size === 36, new Set(flat1).size + " frasi distinte");
+  let s13 = R.createState(D, { playerName: "Makino" });
+  for (let k = 0; k < 13; k++) { s13 = R.nextRound(R.applyWedge(s13, idxOf(function (w) { return w.kind === "bancarotta"; }), D).state); }
+  expect("ruota BANCAROTTA: oltre la riserva si ricicla senza ripetere le 3 frasi appena giocate", s13.bancarottaCount === 13 && s13.rounds.length === 3);
+  expect("ruota: stato salvabile in JSON (localStorage)", JSON.stringify(JSON.parse(JSON.stringify(b4))) === JSON.stringify(b4));
+}

@@ -726,6 +726,12 @@
       result.bonusCombo = score.bonusCombo != null ? score.bonusCombo : Math.max(0, (score.punteggio || 0) - (score.risposteEsatte || 0));
     }
 
+    /* Ruota della Fortuna: bancarotte subite (solo per il riepilogo locale). */
+    if (score.ruota) {
+      result.ruota = true;
+      result.bancarotte = score.bancarotte || 0;
+    }
+
     /* Bowling: birilli per tiro (solo per il riepilogo locale). */
     if (score.bowling) {
       result.bowling = true;
@@ -938,6 +944,15 @@
                 '<div><span class="k">Totale</span><span class="v">' + result.punteggio + "</span></div>" +
                 '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
                 '<div><span class="k">Errori</span><span class="v">' + (result.errori || 0) + "</span></div>" +
+                '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
+              "</div>"
+            : result.ruota
+            ? '<div class="result-grid">' +
+                '<div><span class="k">Punti totali</span><span class="v">' + result.punteggio + "</span></div>" +
+                '<div><span class="k">Manche completate</span><span class="v">' + result.risposteEsatte + " / " + result.totaleDomande + "</span></div>" +
+                '<div><span class="k">Tempo netto</span><span class="v">' + escapeHtml(result.tempoFormattato) + "</span></div>" +
+                '<div><span class="k">Errori</span><span class="v">' + (result.errori || 0) + "</span></div>" +
+                '<div><span class="k">Bancarotte</span><span class="v">' + (result.bancarotte || 0) + "</span></div>" +
                 '<div><span class="k">Giocatrice</span><span class="v">' + escapeHtml(result.playerName) + "</span></div>" +
               "</div>"
             : result.scoringMode === "scacco"

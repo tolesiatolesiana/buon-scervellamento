@@ -2643,3 +2643,75 @@ body.is-playing footer { padding: 24px 8px 36px; }
     width: 66px;
   }
 }
+
+/* —— Ruota della Fortuna · Epifania d'Oriente (6 gennaio 2027) —— */
+.ruota-wrap { display: flex; flex-direction: column; gap: 12px; max-width: 980px; margin: 0 auto; }
+.ruota-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.ruota-progress { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ruota-round-label { font-size: 1rem; }
+.ruota-dots { display: flex; gap: 6px; }
+.ruota-dot { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; background: #efe6ff; color: #5a3d8a; border: 2px solid #cdb8f0; }
+.ruota-dot.is-current { background: #f4b400; color: #3a2a00; border-color: #b8860b; }
+.ruota-dot.is-done { background: #2a9d8f; color: #fff; border-color: #1f776c; }
+.ruota-score-pill { background: linear-gradient(135deg, #2b1b4d, #4a2c82); color: #ffe28a; padding: 6px 14px; border-radius: 999px; font-size: 1rem; border: 2px solid #f4b400; }
+.ruota-score-pill strong { font-size: 1.2rem; }
+.ruota-category { text-align: center; font-size: 1.05rem; letter-spacing: 0.04em; color: #4a2c82; }
+.ruota-category strong { background: #fff3c4; padding: 2px 10px; border-radius: 8px; border: 1px solid #f4b400; }
+.ruota-feedback { text-align: center; padding: 8px 12px; border-radius: 10px; background: #f4f0ff; border: 1px solid #d9ccf5; min-height: 1.4em; font-weight: 600; }
+.ruota-feedback.is-good { background: #e6f7ef; border-color: #8fd3b6; color: #155e46; }
+.ruota-feedback.is-bad { background: #fdeaea; border-color: #f0a3a3; color: #8f1d1d; }
+.ruota-feedback.is-banca { background: #111; color: #fff; border-color: #111; }
+.ruota-board { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; padding: 12px 8px; background: radial-gradient(circle at 50% 0%, #3b2a6b, #1d1338); border-radius: 14px; border: 3px solid #f4b400; box-shadow: inset 0 0 18px rgba(0,0,0,0.45); }
+.ruota-word { display: inline-flex; gap: 3px; flex-wrap: nowrap; }
+.ruota-tile { width: 30px; height: 40px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.25rem; font-family: "Arial Black", Arial, sans-serif; }
+.ruota-tile.is-closed { background: linear-gradient(160deg, #2f7de1, #1b4fa3); border: 1px solid #9cc3ff; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.25); }
+.ruota-tile.is-open { background: #fffdf5; color: #1d1338; border: 1px solid #f4b400; box-shadow: 0 0 8px rgba(255, 226, 138, 0.8); animation: ruota-flip 0.45s ease; }
+.ruota-tile.is-open.is-vowel { background: #fff3c4; }
+.ruota-tile.is-punct { width: 14px; background: transparent; color: #ffe28a; }
+@keyframes ruota-flip { from { transform: rotateY(90deg); opacity: 0.2; } to { transform: rotateY(0); opacity: 1; } }
+.ruota-stage { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 18px; align-items: center; }
+.ruota-wheel { width: 100%; max-width: 420px; margin: 0 auto; cursor: pointer; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.25)); }
+.ruota-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.ruota-disco { transform-origin: 200px 200px; transform-box: view-box; }
+.ruota-side { display: flex; flex-direction: column; gap: 12px; }
+.ruota-actions { display: flex; flex-direction: column; gap: 10px; }
+.ruota-actions .btn { width: 100%; font-size: 1.02rem; padding: 12px 14px; }
+.ruota-spin-btn { background: linear-gradient(135deg, #e63946, #b71c2b) !important; border-color: #8f1420 !important; }
+.ruota-vowel-btn { background: #fff3c4; border: 2px solid #f4b400; color: #3a2a00; font-weight: 700; }
+.ruota-solve-btn { background: #e6f7ef; border: 2px solid #2a9d8f; color: #155e46; font-weight: 700; }
+.ruota-double-badge { text-align: center; background: #f72585; color: #fff; font-weight: 800; padding: 6px 10px; border-radius: 10px; }
+.ruota-prompt { margin: 0; text-align: center; font-weight: 600; }
+.ruota-keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.ruota-keys.is-vowels { grid-template-columns: repeat(5, 1fr); }
+.ruota-key { min-height: 44px; border-radius: 8px; border: 2px solid #4a2c82; background: #fff; color: #2b1b4d; font-weight: 800; font-size: 1.1rem; cursor: pointer; }
+.ruota-key:hover:not(:disabled) { background: #f4b400; }
+.ruota-key.is-used, .ruota-key:disabled { opacity: 0.35; cursor: not-allowed; text-decoration: line-through; }
+.ruota-solve-form { display: flex; flex-direction: column; gap: 8px; }
+.ruota-solve-input { font-size: 1.15rem; padding: 10px 12px; border-radius: 8px; border: 2px solid #4a2c82; text-transform: uppercase; width: 100%; box-sizing: border-box; }
+.ruota-solve-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ruota-hint { margin: 0; font-size: 0.85rem; color: #5a4a7a; }
+.ruota-round-done, .ruota-bancarotta, .ruota-summary { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.ruota-solved-label { font-size: 1.15rem; font-weight: 800; color: #155e46; margin: 0; }
+.ruota-bancarotta { background: #111; color: #fff; border: 4px solid #e63946; border-radius: 16px; padding: 22px 16px; animation: ruota-shake 0.6s ease; }
+.ruota-bancarotta-title { font-family: "Arial Black", Arial, sans-serif; font-size: 2.4rem; color: #ff3b3b; letter-spacing: 0.06em; text-shadow: 0 0 12px rgba(255, 59, 59, 0.7); }
+.ruota-bancarotta p { margin: 0; }
+@keyframes ruota-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+.ruota-banca-count { text-align: center; margin: 0; font-size: 0.9rem; color: #8f1d1d; }
+.ruota-final-score { font-size: 1.3rem; margin: 0; }
+.ruota-recap { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 520px; }
+.ruota-recap li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #f4f0ff; border-radius: 8px; padding: 6px 10px; }
+.ruota-recap-meta { margin: 0; color: #5a4a7a; }
+@media (max-width: 760px) {
+  .ruota-stage { grid-template-columns: 1fr; gap: 12px; }
+  .ruota-wheel { max-width: 320px; }
+  .ruota-tile { width: 24px; height: 33px; font-size: 1.02rem; }
+  .ruota-word { gap: 2px; }
+  .ruota-board { gap: 6px 10px; padding: 10px 6px; }
+  .ruota-keys { grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .ruota-bancarotta-title { font-size: 1.9rem; }
+}
+@media (max-width: 380px) {
+  .ruota-tile { width: 21px; height: 30px; font-size: 0.92rem; }
+}
+@media (prefers-reduced-motion: reduce) { .ruota-tile.is-open, .ruota-bancarotta { animation: none; } }
+

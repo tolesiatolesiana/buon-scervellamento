@@ -19,6 +19,7 @@
  *  25–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
  *  31 dic   NORMALE  16:00–23:00              → flotta
+ *   6 gen   NORMALE  16:00–23:00              → ruota (Ruota della Fortuna · Epifania d'Oriente)
  *
  * sheetsEndpoint: incolla qui l'URL della Web App di Google Apps Script.
  * Se resta vuoto, i punteggi si salvano in locale e restano in coda
@@ -556,6 +557,13 @@ window.PiattaformaConfig = {
       "8 canzoni a testa, diverse per ogni giocatrice. Alza il volume: la musica parte quando tocchi «Ascolta» (sono le anteprime ufficiali di iTunes). Se un'anteprima non si carica arriva una canzone di riserva, senza penalità.",
       "In classifica vince chi fa più punti (massimo 80); a parità, il tempo netto più breve (la pausa non conta)."
     ],
+    ruota: [
+      "3 manche: in ognuna c'è una categoria (K-drama, cinema, K-pop, anime...) e un tabellone con le lettere coperte. Ogni giocatrice riceve 3 frasi tutte sue, diverse da quelle delle altre.",
+      "Gira la ruota: se esce uno spicchio punti, scegli una CONSONANTE. Se c'è, guadagni il valore dello spicchio per ogni volta che compare (es. 300 con 2 lettere = 600); se non c'è, −150 punti. Le VOCALI si comprano: 200 punti l'una.",
+      "Spicchi cattivi: −150, −250, DIMEZZA (dimezza il punteggio totale) e 1 BANCAROTTA su 16. La BANCAROTTA azzera tutto il punteggio, anche quello delle manche precedenti, e fa ripartire la partita dalla manche 1 con 3 frasi nuove; il cronometro continua a scorrere.",
+      "Spicchio ×2: la prossima consonante che trovi vale il doppio (se invece non c'è, il ×2 si perde). In qualsiasi momento puoi provare a risolvere la frase: se è giusta guadagni +300 punti + 25 per ogni lettera ancora coperta; se è sbagliata −250. Se scopri tutte le lettere una per una, la manche si completa con +150.",
+      "In classifica vince chi fa più punti totali; a parità vince il tempo netto più breve (la pausa non conta)."
+    ],
     flotta: [
       "Un giro da 2 paesaggi iconici d'Oriente (di 2 paesi diversi) nascosti sotto una griglia marina 12×12 (colonne A–L, righe 1–12).",
       "Hai 18 lanci per sfondo: inserisci le coordinate o tocca una casella. Su acqua libera sveli un tassello 2×2 della foto; se colpisci una barca antica orientale (o parte di essa) perdi 1 lancio massimo (da 18 a 17, poi 16...) e non scopri il paesaggio sotto.",
@@ -705,6 +713,19 @@ window.PiattaformaConfig = {
       closesAt: "2026-12-31T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: Object.assign({}, typeof FLOTTA_REGOLE !== "undefined" ? FLOTTA_REGOLE : { gridSize: 12, maxLanci: 18, maxTentativi: 2, totalSfondi: 2 })
+    },
+    {
+      id: "2027-01-06-normale",
+      type: "normale",
+      pace: "impegnativo",
+      engine: "ruota",
+      title: "Ruota della Fortuna · Epifania d'Oriente",
+      subtitle: "3 manche: gira la ruota, chiama le consonanti e risolvi frasi di cinema, drama e musica d'Asia. Attenta alla BANCAROTTA!",
+      opensAt: "2027-01-06T16:00:00+01:00",
+      closesAt: "2027-01-06T23:00:00+01:00",
+      /* Come Affonda la Flotta: il punteggio è il totale accumulato (Risultati!J); classifica per punti, poi tempo netto. */
+      scoringMode: "tempo_e_risposte",
+      data: Object.assign({}, typeof RUOTA_REGOLE !== "undefined" ? RUOTA_REGOLE : { version: 1, rounds: 3, slots: 30 })
     }
   ]
 };
