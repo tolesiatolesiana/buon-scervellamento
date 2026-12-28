@@ -236,6 +236,7 @@
       phase: "spin",
       wedge: null,
       doubleNext: false,
+      nextMult: 1,
       errori: 0,
       giri: 0,
       vocaliComprate: 0,
@@ -292,6 +293,19 @@
     return n;
   }
 
+  /** Moltiplicatore attivo sulla prossima consonante trovata: 1, 2 o 4. Stato vecchio con solo doubleNext: true = ×2. */
+  function multOf(state) {
+    if (!state) return 1;
+    if (state.nextMult === 2 || state.nextMult === 4) return state.nextMult;
+    if (state.nextMult == null && state.doubleNext) return 2;
+    return 1;
+  }
+
+  function setMult(state, n) {
+    state.nextMult = n;
+    state.doubleNext = n > 1;
+  }
+
   function completeRound(state, regole, how) {
     var round = currentRound(state);
     round.done = true;
@@ -300,7 +314,7 @@
       var ch = round.phrase.charAt(i);
       if (/[A-Z0-9]/.test(ch) && round.revealed.indexOf(ch) === -1) round.revealed.push(ch);
     }
-    state.doubleNext = false;
+    setMult(state, 1);
     state.wedge = null;
     if (how === "soluzione") {
       state.phase = "roundDone";
@@ -338,7 +352,7 @@
     state.bancaCycle = (state.bancaCycle || 0) + 1;
     state.reserveDraws = (state.reserveDraws || 0) + 1;
     state.score = 0;
-    state.doubleNext = false;
+    setMult(state, 1);
     var trio = pickReserve(state.playerKey, state.reserveDraws, state.seen, previous);
     trio.forEach(function (it) { if (state.seen.indexOf(it.id) === -1) state.seen.push(it.id); });
     state.rounds = trio.map(function (it) { return makeRound(it, regole); });
@@ -394,14 +408,23 @@
         return { state: st, event: "noConsonants", wedge: w };
       }
       st.phase = "consonant";
-      st.lastEvent = "Spicchio da " + w.value + " punti" + (st.doubleNext ? " (×2 attivo!)" : "") + ": scegli una consonante.";
+      st.lastEvent = "Spicchio da " + w.value + " punti" + (multOf(st) > 1 ? " (×" + multOf(st) + " attivo!)" : "") + ": scegli una consonante.";
       st.lastTone = "good";
       return { state: st, event: "points", wedge: w };
     }
     if (w.kind === "doppio") {
-      st.doubleNext = true;
+      var prevMult = multOf(st);
+      if (prevMult === 1) {
+        setMult(st, 2);
+        st.lastEvent = "×2! La prossima consonante trovata vale il doppio: gira di nuovo.";
+      } else if (prevMult === 2) {
+        setMult(st, 4);
+        st.lastEvent = "×2 di nuovo! Moltiplicatore cumulato a ×4 (il massimo) sulla prossima consonante trovata: gira di nuovo.";
+      } else {
+        setMult(st, 2);
+        st.lastEvent = "×2 di nuovo: il tetto era ×4, quindi il moltiplicatore riparte da ×2! Gira di nuovo.";
+      }
       st.wedge = null;
-      st.lastEvent = "×2! La prossima consonante che trovi vale il doppio. Gira di nuovo la ruota.";
       st.lastTone = "good";
       return { state: st, event: "double", wedge: w };
     }
@@ -442,16 +465,16 @@
     st.phase = "spin";
     if (k > 0) {
       round.revealed.push(L);
-      var mult = st.doubleNext ? 2 : 1;
+      var mult = multOf(st);
       var pts = w.value * k * mult;
       st.score += pts;
-      st.doubleNext = false;
-      st.lastEvent = "C'è! " + L + " compare " + k + (k === 1 ? " volta" : " volte") + ": +" + pts + " punti (" + w.value + " × " + k + (mult === 2 ? " × 2" : "") + ").";
+      setMult(st, 1);
+      st.lastEvent = "C'è! " + L + " compare " + k + (k === 1 ? " volta" : " volte") + ": +" + pts + " punti (" + w.value + " × " + k + (mult > 1 ? " × " + mult : "") + ").";
       st.lastTone = "good";
       if (allRevealed(round)) completeRound(st, regole, "lettere");
       return { state: st, event: "hit", count: k, points: pts };
     }
-    st.doubleNext = false;
+    setMult(st, 1);
     var before = st.score;
     st.score = Math.max(0, st.score - regole.penalitaConsonanteAssente);
     st.errori += 1;
@@ -640,6 +663,7 @@
       ? saved
       : createState(data, { playerName: ctx.playerName });
     if (state.bancaCycle == null) state.bancaCycle = 0;
+    if (state.nextMult == null) setMult(state, state.doubleNext ? 2 : 1);
     if (state.phase === "spinning") state.phase = "spin";
     var mode = null; /* null | "vowel" | "solve" */
     var solveText = "";
@@ -759,7 +783,7 @@
           '<div class="ruota-stage">' +
             '<div class="ruota-wheel' + (spinning ? " is-spinning" : "") + '" id="ruota-wheel">' + wheelSvg(state.rotation) + "</div>" +
             '<div class="ruota-side">' +
-              (state.doubleNext ? '<div class="ruota-double-badge">×2 attivo sulla prossima consonante trovata</div>' : "") +
+              (multOf(state) > 1 ? '<div class="ruota-double-badge">×' + multOf(state) + ' attivo sulla prossima consonante trovata</div>' : "") +
               mainButtons +
               controls +
             "</div>" +

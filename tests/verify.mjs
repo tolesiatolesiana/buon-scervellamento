@@ -1425,7 +1425,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v35"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v36"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1599,7 +1599,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v35") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v36") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1621,7 +1621,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v35") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v36") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -4427,6 +4427,57 @@ function testRuota() {
   d = R.applyWedge(d, iP(250), D).state;
   d = R.chooseConsonant(d, "S", D).state;
   expect("ruota: ×2 raddoppia la prossima consonante trovata", d.score === 250 * kS * 2 && d.doubleNext === false, String(d.score));
+
+  /* ×2 cumulabile fino a ×4, poi riparte da ×2 */
+  const iX2 = idxOf(function (w) { return w.kind === "doppio"; });
+  let m = R.createState(D, { playerName: "Nilli" });
+  m = R.applyWedge(m, iX2, D).state;
+  expect("ruota ×2: 1° ×2 porta il moltiplicatore a 2", m.nextMult === 2 && /×2!/.test(m.lastEvent), m.nextMult + " " + m.lastEvent);
+  m = R.applyWedge(m, iX2, D).state;
+  expect("ruota ×2: 2° ×2 di seguito porta il moltiplicatore a 4", m.nextMult === 4 && /×4/.test(m.lastEvent), m.nextMult + " " + m.lastEvent);
+  m = R.applyWedge(m, iX2, D).state;
+  expect("ruota ×2: 3° ×2 di seguito riparte da 2 (tetto ×4)", m.nextMult === 2 && /riparte da ×2/.test(m.lastEvent), m.nextMult + " " + m.lastEvent);
+  m = R.applyWedge(m, iX2, D).state;
+  expect("ruota ×2: 4° ×2 di seguito torna a 4", m.nextMult === 4, String(m.nextMult));
+  const before4 = m.score;
+  m = R.applyWedge(m, iP(250), D).state;
+  m = R.chooseConsonant(m, "S", D).state;
+  expect("ruota ×2: la consonante trovata applica ×4 e poi il moltiplicatore torna a 1", m.score === before4 + 250 * kS * 4 && m.nextMult === 1 && m.doubleNext === false && /× 4/.test(m.lastEvent), m.score + " " + m.nextMult + " " + m.lastEvent);
+
+  let m2 = R.createState(D, { playerName: "Nilli" });
+  m2 = R.applyWedge(m2, iX2, D).state;
+  m2 = R.applyWedge(m2, iX2, D).state;
+  m2 = R.applyWedge(m2, iX2, D).state;
+  m2 = R.applyWedge(m2, iP(250), D).state;
+  m2 = R.chooseConsonant(m2, "S", D).state;
+  expect("ruota ×2: dopo il 3° ×2 la consonante trovata applica ×2 e il moltiplicatore torna a 1", m2.score === 250 * kS * 2 && m2.nextMult === 1, m2.score + " " + m2.nextMult);
+
+  let missM = R.createState(D, { playerName: "Nilli" });
+  missM = R.applyWedge(missM, iX2, D).state;
+  missM = R.applyWedge(missM, iX2, D).state;
+  missM = R.applyWedge(missM, iP(200), D).state;
+  const absentM = "ZQXJK".split("").find(function (c) { return missM.rounds[0].phrase.indexOf(c) === -1; });
+  missM = R.chooseConsonant(missM, absentM, D).state;
+  expect("ruota ×2: consonante assente fa perdere il moltiplicatore (torna a 1)", missM.nextMult === 1 && missM.doubleNext === false, String(missM.nextMult));
+
+  let oldM = R.createState(D, { playerName: "Nilli" });
+  oldM.doubleNext = true;
+  delete oldM.nextMult;
+  oldM = R.applyWedge(oldM, iX2, D).state;
+  expect("ruota ×2: stato salvato vecchio con doubleNext true vale ×2, quindi un altro ×2 lo porta a ×4", oldM.nextMult === 4, String(oldM.nextMult));
+
+  let bM = R.createState(D, { playerName: "Nilli" });
+  bM = R.applyWedge(bM, iX2, D).state;
+  bM = R.applyWedge(bM, iX2, D).state;
+  bM = R.applyWedge(bM, idxOf(function (w) { return w.kind === "bancarotta"; }), D).state;
+  expect("ruota ×2: la Bancarotta che azzera riporta il moltiplicatore a 1", bM.nextMult === 1, String(bM.nextMult));
+
+  let sM = R.createState(D, { playerName: "Nilli" });
+  sM.bancaCycle = 2;
+  sM = R.applyWedge(sM, iX2, D).state;
+  sM = R.applyWedge(sM, iX2, D).state;
+  const savedB = R.applyWedge(sM, idxOf(function (w) { return w.kind === "bancarotta"; }), D);
+  expect("ruota ×2: la 3ª Bancarotta che lascia proseguire non tocca il moltiplicatore", savedB.event === "bancarottaSalvata" && savedB.state.nextMult === 4, savedB.event + " " + savedB.state.nextMult);
 
   /* penalità spicchi */
   let p = R.createState(D, { playerName: "Nilli" });
