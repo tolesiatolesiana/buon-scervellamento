@@ -3,9 +3,12 @@
  * 3 manche a partita, 3 frasi diverse per ogni giocatrice (30 set primari, slot per nickname
  * come Bowling/Botole: slotOverrides > slotRoster > impronta tra gli slot liberi).
  * Versione cattiva: vocali a pagamento (200), consonante assente −150, soluzione sbagliata −250,
- * spicchi −150, −250, DIMEZZA e 1 BANCAROTTA su 16.
- * BANCAROTTA: azzera tutto il punteggio e fa ripartire dalla manche 1 con 3 frasi nuove
- * (mazzo di riserva, pesca deterministica su nickname + numero di bancarotte). Il cronometro continua.
+ * Ruota da 20 spicchi: 15 punti (compresi 2 spicchi da 5), ×2, −150, −250, DIMEZZA e 1 BANCAROTTA.
+ * Solo titoli di K-drama, C-drama e J-drama: ogni tripletta ha 1 titolo per paese.
+ * BANCAROTTA, ciclo 2+1: la 1ª e la 2ª del ciclo azzerano tutto e fanno ripartire dalla manche 1
+ * con 3 titoli nuovi (mazzo di riserva); la 3ª lascia proseguire la manche senza azzerare e
+ * ricarica il ciclo. Dopo una BANCAROTTA uscita, non può riuscirne un'altra nei 4 giri successivi.
+ * Il cronometro continua sempre.
  * Vince chi fa più punti totali; a parità il tempo netto più breve.
  */
 (function (root) {
@@ -14,25 +17,32 @@
   var VOWELS = "AEIOU";
   var ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-  /* 16 spicchi: 11 punti, ×2, −150, −250, DIMEZZA, 1 BANCAROTTA. */
+  /* 20 spicchi: 15 punti (2 da 5, più 50 e 75), ×2, −150, −250, DIMEZZA, 1 BANCAROTTA.
+     Speciali distanziati: 5 agli indici 1 e 11, −150 al 3, ×2 al 6, DIMEZZA al 9,
+     BANCAROTTA al 13, −250 al 17. */
   var WEDGES = [
     { kind: "punti", value: 100, label: "100", color: "#e63946", ink: "#ffffff" },
+    { kind: "punti", value: 5, label: "5", color: "#8d99ae", ink: "#ffffff" },
     { kind: "punti", value: 300, label: "300", color: "#1d6fd1", ink: "#ffffff" },
-    { kind: "punti", value: 500, label: "500", color: "#f4b400", ink: "#3a2a00" },
     { kind: "meno", value: 150, label: "−150", color: "#6a4c93", ink: "#ffffff" },
-    { kind: "punti", value: 200, label: "200", color: "#2a9d8f", ink: "#ffffff" },
-    { kind: "punti", value: 800, label: "800", color: "#ff7b00", ink: "#ffffff" },
+    { kind: "punti", value: 500, label: "500", color: "#f4b400", ink: "#3a2a00" },
+    { kind: "punti", value: 50, label: "50", color: "#2a9d8f", ink: "#ffffff" },
     { kind: "doppio", label: "×2", color: "#f72585", ink: "#ffffff" },
-    { kind: "punti", value: 150, label: "150", color: "#43aa8b", ink: "#ffffff" },
-    { kind: "bancarotta", label: "BANCAROTTA", color: "#111111", ink: "#ffffff" },
-    { kind: "punti", value: 250, label: "250", color: "#e63946", ink: "#ffffff" },
-    { kind: "punti", value: 600, label: "600", color: "#1d6fd1", ink: "#ffffff" },
+    { kind: "punti", value: 200, label: "200", color: "#43aa8b", ink: "#ffffff" },
+    { kind: "punti", value: 800, label: "800", color: "#ff7b00", ink: "#ffffff" },
     { kind: "dimezza", label: "DIMEZZA", color: "#7b2cbf", ink: "#ffffff" },
-    { kind: "punti", value: 400, label: "400", color: "#f4b400", ink: "#3a2a00" },
-    { kind: "punti", value: 1000, label: "1000", color: "#ff7b00", ink: "#ffffff" },
+    { kind: "punti", value: 150, label: "150", color: "#e63946", ink: "#ffffff" },
+    { kind: "punti", value: 5, label: "5", color: "#8d99ae", ink: "#ffffff" },
+    { kind: "punti", value: 250, label: "250", color: "#1d6fd1", ink: "#ffffff" },
+    { kind: "bancarotta", label: "BANCAROTTA", color: "#111111", ink: "#ffffff" },
+    { kind: "punti", value: 600, label: "600", color: "#f4b400", ink: "#3a2a00" },
+    { kind: "punti", value: 75, label: "75", color: "#2a9d8f", ink: "#ffffff" },
+    { kind: "punti", value: 400, label: "400", color: "#43aa8b", ink: "#ffffff" },
     { kind: "meno", value: 250, label: "−250", color: "#6a4c93", ink: "#ffffff" },
-    { kind: "punti", value: 350, label: "350", color: "#2a9d8f", ink: "#ffffff" }
+    { kind: "punti", value: 1000, label: "1000", color: "#ff7b00", ink: "#ffffff" },
+    { kind: "punti", value: 350, label: "350", color: "#e63946", ink: "#ffffff" }
   ];
+  var BANCA_COOLDOWN = 4; /* giri dopo una BANCAROTTA in cui non può riuscire */
 
   function getCore() {
     if (root.PiattaformaCore) return root.PiattaformaCore;
@@ -220,6 +230,9 @@
       rounds: items.map(function (it) { return makeRound(it, regole); }),
       seen: items.map(function (it) { return it.id; }),
       bancarottaCount: 0,
+      bancaCycle: 0,
+      reserveDraws: 0,
+      spinsSinceBanca: null,
       phase: "spin",
       wedge: null,
       doubleNext: false,
@@ -301,21 +314,60 @@
     }
   }
 
+  /**
+   * BANCAROTTA uscita. Ciclo 2+1: se nel ciclo ne sono già uscite 2 che hanno azzerato
+   * (bancaCycle === 2), questa lascia proseguire senza azzerare e ricarica il ciclo;
+   * altrimenti azzera tutto e riparte dalla manche 1 con 3 titoli nuovi di riserva.
+   * In ogni caso parte il cooldown: niente altra BANCAROTTA nei 4 giri successivi.
+   */
   function applyBankruptcy(state, data) {
     var regole = getRegole(data);
+    state.bancarottaCount = (state.bancarottaCount || 0) + 1;
+    state.spinsSinceBanca = 0;
+    state.wedge = null;
+    if ((state.bancaCycle || 0) >= 2) {
+      state.bancaCycle = 0;
+      state.bancaSalvate = (state.bancaSalvate || 0) + 1;
+      state.phase = "spin";
+      state.lastEvent = "3ª BANCAROTTA del ciclo: per questa volta sei salva, prosegui la manche! Il ciclo si ricarica.";
+      state.lastTone = "good";
+      state.history.push({ evento: "bancarotta-salva", n: state.bancarottaCount });
+      return "salvata";
+    }
     var previous = state.rounds.map(function (r) { return r.id; });
-    state.bancarottaCount += 1;
+    state.bancaCycle = (state.bancaCycle || 0) + 1;
+    state.reserveDraws = (state.reserveDraws || 0) + 1;
     state.score = 0;
     state.doubleNext = false;
-    state.wedge = null;
-    var trio = pickReserve(state.playerKey, state.bancarottaCount, state.seen, previous);
+    var trio = pickReserve(state.playerKey, state.reserveDraws, state.seen, previous);
     trio.forEach(function (it) { if (state.seen.indexOf(it.id) === -1) state.seen.push(it.id); });
     state.rounds = trio.map(function (it) { return makeRound(it, regole); });
     state.roundIndex = 0;
     state.phase = "bancarotta";
-    state.lastEvent = "BANCAROTTA! Il punteggio totale torna a 0 e la partita riparte dalla manche 1 con 3 frasi nuove. Il cronometro continua a scorrere.";
+    state.lastEvent = "BANCAROTTA! Il punteggio totale torna a 0 e la partita riparte dalla manche 1 con 3 titoli nuovi. Il cronometro continua a scorrere.";
     state.lastTone = "bad";
     state.history.push({ evento: "bancarotta", n: state.bancarottaCount });
+    return "azzerata";
+  }
+
+  /** Vero se la BANCAROTTA è bloccata dal cooldown (nei 4 giri dopo l'ultima uscita). */
+  function bancaBlocked(state) {
+    var n = state && state.spinsSinceBanca;
+    return typeof n === "number" && n < BANCA_COOLDOWN;
+  }
+
+  /**
+   * Spicchio del prossimo giro: casuale tra i 20, ma senza BANCAROTTA durante il cooldown.
+   * Da chiamare PRIMA del giro; tickCooldown aggiorna il contatore dopo l'esito.
+   */
+  function chooseWedge(state, random) {
+    var rnd = typeof random === "function" ? random : Math.random;
+    var pool = [];
+    for (var i = 0; i < WEDGES.length; i++) {
+      if (WEDGES[i].kind === "bancarotta" && bancaBlocked(state)) continue;
+      pool.push(i);
+    }
+    return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
   }
 
   /** Esito dello spicchio su cui si è fermata la ruota. */
@@ -324,6 +376,7 @@
     if (st.complete || st.phase !== "spin") return { state: state, event: "blocked" };
     var w = WEDGES[((index % WEDGES.length) + WEDGES.length) % WEDGES.length];
     st.giri += 1;
+    if (typeof st.spinsSinceBanca === "number") st.spinsSinceBanca += 1;
     st.wedge = WEDGES.indexOf(w);
     if (w.kind === "punti") {
       var round = currentRound(st);
@@ -368,8 +421,8 @@
       return { state: st, event: "halve", wedge: w };
     }
     if (w.kind === "bancarotta") {
-      applyBankruptcy(st, data);
-      return { state: st, event: "bancarotta", wedge: w };
+      var outcome = applyBankruptcy(st, data);
+      return { state: st, event: outcome === "salvata" ? "bancarottaSalvata" : "bancarotta", wedge: w };
     }
     return { state: st, event: "blocked" };
   }
@@ -436,7 +489,7 @@
       if (allRevealed(round)) completeRound(st, regole, "lettere");
       return { state: st, event: "hit", count: k };
     }
-    st.lastEvent = "Vocale " + L + " comprata (−" + regole.costoVocale + "), ma non c'è nella frase.";
+    st.lastEvent = "Vocale " + L + " comprata (−" + regole.costoVocale + "), ma non c'è nel titolo.";
     st.lastTone = "bad";
     return { state: st, event: "miss" };
   }
@@ -508,7 +561,7 @@
     score.ruota = true;
     score.bancarotte = (state && state.bancarottaCount) || 0;
     score.scoringMode = (game && game.scoringMode) || "tempo_e_risposte";
-    score.formula = "Vince chi fa più punti totali; a parità vince il tempo netto più breve (la pausa non conta). La BANCAROTTA azzera tutto e fa ripartire la partita dalla manche 1 con 3 frasi nuove.";
+    score.formula = "Vince chi fa più punti totali; a parità vince il tempo netto più breve (la pausa non conta). BANCAROTTA: la 1ª e la 2ª del ciclo azzerano tutto e fanno ripartire dalla manche 1 con 3 titoli nuovi; la 3ª lascia proseguire e ricarica il ciclo.";
     return score;
   }
 
@@ -531,10 +584,10 @@
       parts.push('<path d="M' + cx + " " + cy + " L" + x0.toFixed(2) + " " + y0.toFixed(2) + " A" + r + " " + r + " 0 0 1 " + x1.toFixed(2) + " " + y1.toFixed(2) + ' Z" fill="' + w.color + '" stroke="#fff6d8" stroke-width="2.5"/>');
       var mid = i * step;
       var label = w.label;
-      var size = label.length > 5 ? 15 : 24;
-      var ty = w.kind === "bancarotta" ? -128 : -140;
+      var size = label.length > 5 ? 11 : (label.length > 3 ? 19 : 22);
+      var ty = w.kind === "bancarotta" ? -132 : -142;
       parts.push('<g transform="rotate(' + mid + " " + cx + " " + cy + ')">' +
-        '<text x="' + cx + '" y="' + (cy + ty) + '" transform="rotate(' + ((mid > 90 && mid < 270) ? 270 : 90) + ' ' + cx + " " + (cy + ty) + ')" text-anchor="middle" dominant-baseline="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="' + size + '" fill="' + w.ink + '"' +
+        '<text x="' + cx + '" y="' + (cy + ty) + '" transform="rotate(' + ((mid > 0 && mid < 180) ? 270 : 90) + ' ' + cx + " " + (cy + ty) + ')" text-anchor="middle" dominant-baseline="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="' + size + '" fill="' + w.ink + '"' +
         (w.kind === "bancarotta" ? ' letter-spacing="0.5"' : "") + ">" + label + "</text></g>");
     }
     var bulbs = [];
@@ -542,7 +595,7 @@
       var ab = (b * 360 / 32) * Math.PI / 180;
       bulbs.push('<circle cx="' + (cx + 193 * Math.cos(ab)).toFixed(2) + '" cy="' + (cy + 193 * Math.sin(ab)).toFixed(2) + '" r="3.2" fill="' + (b % 2 ? "#fff3b0" : "#ffffff") + '"/>');
     }
-    return '<svg class="ruota-svg" viewBox="0 0 400 400" role="img" aria-label="Ruota della Fortuna con 16 spicchi">' +
+    return '<svg class="ruota-svg" viewBox="0 0 400 400" role="img" aria-label="Ruota della Fortuna con 20 spicchi">' +
       '<circle cx="200" cy="200" r="199" fill="#b8860b"/>' +
       '<circle cx="200" cy="200" r="196" fill="#ffd966"/>' +
       bulbs.join("") +
@@ -581,9 +634,12 @@
     var data = ctx.game && ctx.game.data;
     var regole = getRegole(data);
     var saved = ctx.savedState && ctx.savedState.engineState;
-    var state = (saved && saved.kind === "ruota" && Array.isArray(saved.rounds) && saved.rounds.length)
+    /* Partite salvate con il vecchio archivio (version < 2) ripartono con i nuovi titoli. */
+    var sameVersion = saved && (saved.version || 1) >= (regole.version || 1);
+    var state = (saved && saved.kind === "ruota" && Array.isArray(saved.rounds) && saved.rounds.length && sameVersion)
       ? saved
       : createState(data, { playerName: ctx.playerName });
+    if (state.bancaCycle == null) state.bancaCycle = 0;
     if (state.phase === "spinning") state.phase = "spin";
     var mode = null; /* null | "vowel" | "solve" */
     var solveText = "";
@@ -658,7 +714,7 @@
           '<div class="ruota-bancarotta" role="alert">' +
             '<div class="ruota-bancarotta-title">BANCAROTTA!</div>' +
             "<p>Il punteggio totale torna a <strong>0</strong>, anche i punti delle manche precedenti.</p>" +
-            "<p>La partita riparte dalla <strong>manche 1 di 3</strong> con <strong>3 frasi nuove</strong>. Il cronometro continua a scorrere.</p>" +
+            "<p>La partita riparte dalla <strong>manche 1 di 3</strong> con <strong>3 titoli nuovi</strong>. Il cronometro continua a scorrere.</p>" +
             '<button type="button" class="btn btn-primary" id="ruota-btn-restart">Ricomincia dalla manche 1 →</button>' +
           "</div>";
       } else if (state.phase === "roundDone") {
@@ -682,7 +738,7 @@
         } else if (mode === "solve") {
           controls =
             '<form class="ruota-solve-form" id="ruota-solve-form">' +
-              '<label for="ruota-solve-input">Scrivi la frase o la parola completa:</label>' +
+              '<label for="ruota-solve-input">Scrivi il titolo completo:</label>' +
               '<input type="text" id="ruota-solve-input" class="ruota-solve-input" autocomplete="off" autocapitalize="characters" maxlength="60" value="' + escapeHtml(solveText) + '" />' +
               '<div class="ruota-solve-actions"><button type="submit" class="btn btn-primary">Conferma la soluzione</button>' +
               '<button type="button" class="btn btn-ghost" id="ruota-btn-cancel">Annulla</button></div>' +
@@ -695,7 +751,7 @@
             '<div class="ruota-actions">' +
               '<button type="button" class="btn btn-primary ruota-spin-btn" id="ruota-btn-spin"' + (canSpin ? "" : " disabled") + ">🎡 Gira la ruota</button>" +
               '<button type="button" class="btn ruota-vowel-btn" id="ruota-btn-vowel"' + (vowelOk && state.phase === "spin" ? "" : " disabled") + ">Compra una vocale (−" + regole.costoVocale + ")</button>" +
-              '<button type="button" class="btn ruota-solve-btn" id="ruota-btn-solve"' + (spinning ? " disabled" : "") + ">💡 Risolvi la frase</button>" +
+              '<button type="button" class="btn ruota-solve-btn" id="ruota-btn-solve"' + (spinning ? " disabled" : "") + ">💡 Risolvi il titolo</button>" +
             "</div>";
         }
         body =
@@ -742,7 +798,7 @@
       var idx;
       if (typeof forced === "number") idx = forced;
       else if (Array.isArray(forced) && forced.length) idx = forced.shift();
-      else idx = Math.floor(Math.random() * WEDGES.length);
+      else idx = chooseWedge(state);
       idx = ((idx % WEDGES.length) + WEDGES.length) % WEDGES.length;
       var step = 360 / WEDGES.length;
       var current = state.rotation || 0;
@@ -843,6 +899,8 @@
     scoreFromState: scoreFromState,
     hiddenCount: hiddenCount,
     wheelSvg: wheelSvg,
+    bancaBlocked: bancaBlocked,
+    chooseWedge: chooseWedge,
     mount: mount
   };
 

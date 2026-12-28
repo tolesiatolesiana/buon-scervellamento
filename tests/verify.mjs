@@ -1425,7 +1425,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v34"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v35"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1599,7 +1599,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v34") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v35") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1621,7 +1621,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v34") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v35") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -4321,7 +4321,7 @@ function testRuota() {
     Core.getGameStatus(g, ms("2027-01-06T15:59:00+01:00")) === "locked" && Core.getGameStatus(g, ms("2027-01-06T16:00:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T22:59:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T23:00:00+01:00")) === "closed");
   const howto = (config.howto && config.howto.ruota || []).join(" ");
   expect("ruota: regolamento in-game con punti totali, spareggio tempo netto e Bancarotta con 3 frasi nuove",
-    /più punti totali/.test(howto) && /tempo netto più breve/.test(howto) && /BANCAROTTA azzera tutto/.test(howto) && /3 frasi nuove/.test(howto));
+    /più punti totali/.test(howto) && /tempo netto più breve/.test(howto) && /3 titoli nuovi/.test(howto) && /3ª Bancarotta del ciclo invece ti salva/.test(howto) && /K-drama, un C-drama e un J-drama/.test(howto));
 
   const D = g.data;
   const key = ctx.RUOTA_REGOLE.chiave;
@@ -4361,6 +4361,17 @@ function testRuota() {
     setsOk.push(items.length === 3 && new Set(items.map(function (p) { return p.cat; })).size === 3);
   }
   expect("ruota: ogni set primario ha 3 frasi di 3 categorie diverse", setsOk.every(Boolean));
+  const AMMESSE = ["K-DRAMA", "C-DRAMA", "J-DRAMA"];
+  const tutti = P.concat(S);
+  expect("ruota: solo categorie K-DRAMA, C-DRAMA, J-DRAMA", tutti.every(function (it) { return AMMESSE.indexOf(it.cat) !== -1; }), Array.from(new Set(tutti.map(function (it) { return it.cat; }))).join(", "));
+  const conta = function (arr, c) { return arr.filter(function (it) { return it.cat === c; }).length; };
+  expect("ruota: 42 K-drama + 42 C-drama + 42 J-drama", conta(tutti, "K-DRAMA") === 42 && conta(tutti, "C-DRAMA") === 42 && conta(tutti, "J-DRAMA") === 42, conta(tutti, "K-DRAMA") + "/" + conta(tutti, "C-DRAMA") + "/" + conta(tutti, "J-DRAMA"));
+  const triplaOk = function (arr, campo) {
+    const gruppi = {};
+    arr.forEach(function (it) { (gruppi[it[campo]] = gruppi[it[campo]] || []).push(it.cat); });
+    return Object.keys(gruppi).every(function (k) { return AMMESSE.every(function (c) { return gruppi[k].filter(function (x) { return x === c; }).length === 1; }); });
+  };
+  expect("ruota: ogni tripletta (primaria e riserva) ha 1 K-drama, 1 C-drama e 1 J-drama", triplaOk(P, "set") && triplaOk(S, "group"));
 
   /* Assegnazione: 16 giocatrici in classifica + 2 organizzatrici, slot tutti diversi; nuove arrivate negli slot liberi */
   const rosterNames = ["Nilli", "Immaolla", "Makino", "@MariannaMauro", "Daniela Mantegazza", "Lucia Del Col", "@Haruka_Godai", "miakaxyz", "@LaraM78", "rosaria esposito", "anna maria rosaria albero", "Sabrina", "AnnaMariaRosariaAlbero", "Elisa Massi", "Midori Misaki", "lunapepe", "Francesca", "Tolesia Tolesiana"];
@@ -4384,8 +4395,8 @@ function testRuota() {
   /* Ruota */
   const W = R.WEDGES;
   const kinds = W.map(function (w) { return w.kind; });
-  expect("ruota: 16 spicchi, 11 punti, 1 ×2, 1 −150, 1 −250, 1 DIMEZZA, 1 BANCAROTTA",
-    W.length === 16 && kinds.filter(function (k) { return k === "punti"; }).length === 11 && kinds.filter(function (k) { return k === "doppio"; }).length === 1 && W.filter(function (w) { return w.kind === "meno" && w.value === 150; }).length === 1 && W.filter(function (w) { return w.kind === "meno" && w.value === 250; }).length === 1 && kinds.filter(function (k) { return k === "dimezza"; }).length === 1 && kinds.filter(function (k) { return k === "bancarotta"; }).length === 1);
+  expect("ruota: 20 spicchi, 15 punti (2 da 5), 1 ×2, 1 −150, 1 −250, 1 DIMEZZA, 1 BANCAROTTA",
+    W.length === 20 && kinds.filter(function (k) { return k === "punti"; }).length === 15 && W.filter(function (w) { return w.kind === "punti" && w.value === 5; }).length === 2 && kinds.filter(function (k) { return k === "doppio"; }).length === 1 && W.filter(function (w) { return w.kind === "meno" && w.value === 150; }).length === 1 && W.filter(function (w) { return w.kind === "meno" && w.value === 250; }).length === 1 && kinds.filter(function (k) { return k === "dimezza"; }).length === 1 && kinds.filter(function (k) { return k === "bancarotta"; }).length === 1);
   const idxOf = function (pred) { return W.findIndex(pred); };
   const iP = function (v) { return idxOf(function (w) { return w.kind === "punti" && w.value === v; }); };
 
@@ -4510,8 +4521,59 @@ function testRuota() {
   };
   const s1 = seq("Makino"), s1b = seq("makino"), s2 = seq("Immaolla");
   expect("ruota BANCAROTTA: rilanci deterministici per nickname", JSON.stringify(s1) === JSON.stringify(s1b));
-  const flat1 = s1.join(",").split(",");
-  expect("ruota BANCAROTTA: 12 rilanci senza ripetere frasi già viste", new Set(flat1).size === 36, new Set(flat1).size + " frasi distinte");
+  /* ciclo 2+1: su 12 BANCAROTTE, 8 azzerano (8 terzetti = 24 titoli) e 4 salvano senza cambiare titoli */
+  const flat1 = Array.from(new Set(s1.join(",").split(",")));
+  expect("ruota BANCAROTTA: i rilanci che azzerano non ripetono titoli già visti", flat1.length === 24 && flat1.filter(function (id) { return /^r/.test(id); }).length === 24, flat1.length + " titoli distinti");
+
+  /* Ciclo 2+1 esplicito */
+  const iB = idxOf(function (w) { return w.kind === "bancarotta"; });
+  let cy = R.createState(D, { playerName: "Nilli" });
+  cy.score = 900;
+  const t0 = cy.rounds.map(function (r) { return r.id; }).join();
+  let e1 = R.applyWedge(cy, iB, D);
+  const t1 = e1.state.rounds.map(function (r) { return r.id; }).join();
+  expect("ruota ciclo: 1ª Bancarotta azzera e cambia i 3 titoli", e1.event === "bancarotta" && e1.state.score === 0 && e1.state.roundIndex === 0 && t1 !== t0 && e1.state.phase === "bancarotta");
+  let cy2 = R.nextRound(e1.state);
+  cy2.score = 700;
+  let e2 = R.applyWedge(cy2, iB, D);
+  const t2 = e2.state.rounds.map(function (r) { return r.id; }).join();
+  expect("ruota ciclo: 2ª Bancarotta azzera e cambia i 3 titoli", e2.event === "bancarotta" && e2.state.score === 0 && e2.state.roundIndex === 0 && t2 !== t1 && t2 !== t0);
+  let cy3 = R.nextRound(e2.state);
+  cy3.score = 650;
+  cy3.roundIndex = 1;
+  let e3 = R.applyWedge(cy3, iB, D);
+  const t3 = e3.state.rounds.map(function (r) { return r.id; }).join();
+  expect("ruota ciclo: 3ª Bancarotta NON azzera, NON cambia titoli, lascia proseguire (fase spin) e ricarica il ciclo",
+    e3.event === "bancarottaSalvata" && e3.state.score === 650 && t3 === t2 && e3.state.roundIndex === 1 && e3.state.phase === "spin" && e3.state.bancaCycle === 0 && /sei salva/.test(e3.state.lastEvent), JSON.stringify({ ev: e3.event, score: e3.state.score, phase: e3.state.phase, cycle: e3.state.bancaCycle }));
+  let e4 = R.applyWedge(e3.state, iB, D);
+  const t4 = e4.state.rounds.map(function (r) { return r.id; }).join();
+  expect("ruota ciclo: 4ª Bancarotta (1ª del nuovo ciclo) torna ad azzerare e cambiare i 3 titoli", e4.event === "bancarotta" && e4.state.score === 0 && e4.state.roundIndex === 0 && t4 !== t3 && e4.state.bancaCycle === 1);
+
+  /* Cooldown: dopo una BANCAROTTA niente altra BANCAROTTA nei 4 giri successivi */
+  let cd = R.applyWedge(R.createState(D, { playerName: "Nilli" }), iB, D).state;
+  cd = R.nextRound(cd);
+  const picks = [];
+  let noBanca = true;
+  for (let spin = 1; spin <= 4; spin++) {
+    for (let q = 0; q < 300; q++) { if (W[R.chooseWedge(cd)].kind === "bancarotta") noBanca = false; }
+    picks.push(cd.spinsSinceBanca);
+    cd = R.applyWedge(cd, iP(100), D).state;
+    if (cd.phase === "consonant") { cd.phase = "spin"; cd.wedge = null; }
+  }
+  let canBanca = false;
+  for (let q = 0; q < 3000; q++) { if (W[R.chooseWedge(cd)].kind === "bancarotta") canBanca = true; }
+  expect("ruota cooldown: nei 4 giri dopo una BANCAROTTA non può uscire di nuovo", noBanca, picks.join(","));
+  expect("ruota cooldown: dal 5° giro la BANCAROTTA può uscire di nuovo", canBanca && cd.spinsSinceBanca === 4, String(cd.spinsSinceBanca));
+  expect("ruota cooldown: il contatore è salvato nello stato (regge la ricarica)", JSON.parse(JSON.stringify(cd)).spinsSinceBanca === 4);
+  const fresh = R.createState(D, { playerName: "Nilli" });
+  let freshCan = false;
+  for (let q = 0; q < 3000; q++) { if (W[R.chooseWedge(fresh)].kind === "bancarotta") freshCan = true; }
+  expect("ruota cooldown: a inizio partita la BANCAROTTA può uscire", freshCan);
+  let five = R.applyWedge(R.createState(D, { playerName: "Nilli" }), idxOf(function (w) { return w.kind === "punti" && w.value === 5; }), D).state;
+  const c5 = five.rounds[0].phrase.split("").find(function (ch) { return /[A-Z]/.test(ch) && "AEIOU".indexOf(ch) === -1; });
+  const k5 = five.rounds[0].phrase.split("").filter(function (ch) { return ch === c5; }).length;
+  five = R.chooseConsonant(five, c5, D).state;
+  expect("ruota: spicchio da 5 vale 5 punti per consonante trovata", five.score === 5 * k5, String(five.score));
   let s13 = R.createState(D, { playerName: "Makino" });
   for (let k = 0; k < 13; k++) { s13 = R.nextRound(R.applyWedge(s13, idxOf(function (w) { return w.kind === "bancarotta"; }), D).state); }
   expect("ruota BANCAROTTA: oltre la riserva si ricicla senza ripetere le 3 frasi appena giocate", s13.bancarottaCount === 13 && s13.rounds.length === 3);

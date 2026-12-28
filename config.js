@@ -558,10 +558,11 @@ window.PiattaformaConfig = {
       "In classifica vince chi fa più punti (massimo 80); a parità, il tempo netto più breve (la pausa non conta)."
     ],
     ruota: [
-      "3 manche: in ognuna c'è una categoria (K-drama, cinema, K-pop, anime...) e un tabellone con le lettere coperte. Ogni giocatrice riceve 3 frasi tutte sue, diverse da quelle delle altre.",
-      "Gira la ruota: se esce uno spicchio punti, scegli una CONSONANTE. Se c'è, guadagni il valore dello spicchio per ogni volta che compare (es. 300 con 2 lettere = 600); se non c'è, −150 punti. Le VOCALI si comprano: 200 punti l'una.",
-      "Spicchi cattivi: −150, −250, DIMEZZA (dimezza il punteggio totale) e 1 BANCAROTTA su 16. La BANCAROTTA azzera tutto il punteggio, anche quello delle manche precedenti, e fa ripartire la partita dalla manche 1 con 3 frasi nuove; il cronometro continua a scorrere.",
-      "Spicchio ×2: la prossima consonante che trovi vale il doppio (se invece non c'è, il ×2 si perde). In qualsiasi momento puoi provare a risolvere la frase: se è giusta guadagni +300 punti + 25 per ogni lettera ancora coperta; se è sbagliata −250. Se scopri tutte le lettere una per una, la manche si completa con +150.",
+      "3 manche: in ognuna c'è la categoria (K-DRAMA, C-DRAMA o J-DRAMA), un indizio minimo e il tabellone con le lettere coperte. Ogni giocatrice riceve 3 titoli tutti suoi, diversi da quelli delle altre: un K-drama, un C-drama e un J-drama.",
+      "La ruota ha 20 spicchi. Se esce uno spicchio punti, scegli una CONSONANTE. Se c'è, guadagni il valore dello spicchio per ogni volta che compare (es. 300 con 2 lettere = 600); se non c'è, −150 punti. Ci sono anche 2 spicchi da 5 punti, beffardi ma innocui. Le VOCALI si comprano: 200 punti l'una.",
+      "Spicchi cattivi: −150, −250, DIMEZZA (dimezza il punteggio totale) e 1 BANCAROTTA su 20. BANCAROTTA, ciclo di 3: la 1ª e la 2ª Bancarotta del ciclo azzerano tutto il punteggio, anche quello delle manche precedenti, e fanno ripartire la partita dalla manche 1 con 3 titoli nuovi; il cronometro continua a scorrere. La 3ª Bancarotta del ciclo invece ti salva: prosegui la manche senza perdere punti e senza cambiare titoli, e il ciclo si ricarica (le 2 successive tornano ad azzerare, la 3ª salva di nuovo, e così via).",
+      "Dopo che è uscita una BANCAROTTA, non può uscire di nuovo nei 4 giri successivi.",
+      "Spicchio ×2: la prossima consonante che trovi vale il doppio (se invece non c'è, il ×2 si perde). In qualsiasi momento puoi provare a risolvere il titolo: se è giusto guadagni +300 punti + 25 per ogni lettera ancora coperta; se è sbagliato −250. Se scopri tutte le lettere una per una, la manche si completa con +150.",
       "In classifica vince chi fa più punti totali; a parità vince il tempo netto più breve (la pausa non conta)."
     ],
     flotta: [
@@ -720,7 +721,7 @@ window.PiattaformaConfig = {
       pace: "impegnativo",
       engine: "ruota",
       title: "Ruota della Fortuna · Epifania d'Oriente",
-      subtitle: "3 manche: gira la ruota, chiama le consonanti e risolvi frasi di cinema, drama e musica d'Asia. Attenta alla BANCAROTTA!",
+      subtitle: "3 manche: gira la ruota, chiama le consonanti e indovina titoli di K-drama, C-drama e J-drama. Attenta alla BANCAROTTA!",
       opensAt: "2027-01-06T16:00:00+01:00",
       closesAt: "2027-01-06T23:00:00+01:00",
       /* Come Affonda la Flotta: il punteggio è il totale accumulato (Risultati!J); classifica per punti, poi tempo netto. */
