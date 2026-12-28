@@ -195,6 +195,7 @@
       id: item.id,
       cat: item.cat,
       phrase: phraseOf(item, regole),
+      clue: item.c ? decode(item.c, (regole && regole.chiave) || "ruota6gen27") : "",
       revealed: [],
       called: [],
       done: false,
@@ -238,6 +239,14 @@
   function clone(state) { return JSON.parse(JSON.stringify(state)); }
 
   function currentRound(state) { return state.rounds[state.roundIndex]; }
+
+  /* Indizio minimo: dallo stato salvato o, per partite salvate prima dell'aggiunta, dall'archivio. */
+  function clueOf(round) {
+    if (!round) return "";
+    if (round.clue) return round.clue;
+    var item = findItem(round.id);
+    return item && item.c ? decode(item.c, getRegole(null).chiave) : "";
+  }
 
   function hiddenLetters(round, filter) {
     var out = [];
@@ -707,7 +716,8 @@
             '<div class="ruota-progress"><span class="ruota-round-label">Manche <strong>' + (state.roundIndex + 1) + "</strong> di " + state.rounds.length + '</span><div class="ruota-dots">' + dots + "</div></div>" +
             '<div class="ruota-score-pill">Punti totali: <strong id="ruota-score">' + state.score + "</strong></div>" +
           "</div>" +
-          (state.phase !== "bancarotta" ? '<div class="ruota-category">Categoria: <strong>' + escapeHtml(round.cat) + "</strong></div>" : "") +
+          (state.phase !== "bancarotta" ? '<div class="ruota-category">Categoria: <strong>' + escapeHtml(round.cat) + "</strong></div>" +
+            (clueOf(round) ? '<div class="ruota-clue" id="ruota-clue"><span class="ruota-clue-label">Indizio:</span> ' + escapeHtml(clueOf(round)) + "</div>" : "") : "") +
           '<div class="ruota-feedback is-' + escapeHtml(state.lastTone || "info") + (state.phase === "bancarotta" ? " is-banca" : "") + '" id="ruota-feedback" role="status" aria-live="polite">' + escapeHtml(state.lastEvent || "") + "</div>" +
           body +
           (state.bancarottaCount ? '<p class="ruota-banca-count">Bancarotte subite: ' + state.bancarottaCount + "</p>" : "") +

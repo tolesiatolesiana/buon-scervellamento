@@ -1425,7 +1425,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v33"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v34"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1599,7 +1599,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v33") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v34") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1621,7 +1621,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v33") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v34") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -4334,6 +4334,27 @@ function testRuota() {
   expect("ruota: frasi brevi (max 34 caratteri)", all.every(function (f) { return f.length <= 34; }), Math.max.apply(null, all.map(function (f) { return f.length; })) + " max");
   const src = fs.readFileSync(path.join(ROOT, "data/ruota_archivio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "games/ruota.js"), "utf8");
   expect("ruota: nessuna frase in chiaro nei file pubblici", all.every(function (f) { return src.indexOf(f) === -1; }), all.filter(function (f) { return src.indexOf(f) !== -1; }).join(", "));
+  /* Indizi minimi: uno per ognuna delle 126 frasi, breve, senza parole della soluzione */
+  const decC = function (it) { return it.c ? R.decode(it.c, key) : ""; };
+  const clues = P.concat(S).map(decC);
+  expect("ruota: tutte le 126 frasi hanno un indizio minimo non vuoto", clues.length === 126 && clues.every(function (c) { return typeof c === "string" && c.trim().length > 0; }), clues.filter(function (c) { return !c; }).length + " mancanti");
+  const words = function (t) { return String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); };
+  const stem = function (w) { return w.length > 4 ? w.slice(0, Math.max(4, w.length - 2)) : w; };
+  const overlaps = [];
+  P.concat(S).forEach(function (it) {
+    const fw = words(dec(it)).filter(function (w) { return w.length >= 3; });
+    const cw = words(decC(it));
+    fw.forEach(function (w) { cw.forEach(function (c) {
+      if (c === w || (w.length >= 4 && c.indexOf(stem(w)) === 0) || (c.length >= 4 && w.indexOf(stem(c)) === 0)) overlaps.push(dec(it) + " ~ " + c);
+    }); });
+  });
+  expect("ruota: nessun indizio contiene parole (o radici) della frase da indovinare", overlaps.length === 0, overlaps.join("; "));
+  const lens = clues.map(function (c) { return words(c).length; });
+  expect("ruota: indizi brevissimi (3–8 parole)", lens.every(function (n) { return n >= 3 && n <= 8; }), Math.min.apply(null, lens) + "–" + Math.max.apply(null, lens) + " parole");
+  expect("ruota: nessun indizio in chiaro nei file pubblici", clues.every(function (c) { return src.indexOf(c) === -1; }));
+  const clueState = R.createState(D, { playerName: "Nilli" });
+  expect("ruota: l'indizio arriva nello stato della manche", clueState.rounds.every(function (r) { return typeof r.clue === "string" && r.clue.length > 0; }), clueState.rounds.map(function (r) { return r.clue; }).join(" | "));
+
   const setsOk = [];
   for (let s = 0; s < 30; s++) {
     const items = P.filter(function (p) { return p.set === s; });
