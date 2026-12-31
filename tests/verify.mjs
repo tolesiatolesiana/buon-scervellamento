@@ -1429,7 +1429,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v38"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v39"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1603,7 +1603,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v38") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v39") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1625,7 +1625,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v38") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v39") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -4309,7 +4309,7 @@ main().catch(function (err) {
 });
 
 function testRuota() {
-  console.log("\n== Ruota della Fortuna · Epifania d'Oriente (6 gennaio 2027) ==");
+  console.log("\n== Ruota della Fortuna · Epifania d'Oriente (5–6 gennaio 2027) ==");
   const ctx = loadPlatform();
   const Core = ctx.PiattaformaCore;
   const engines = ctx.GameEngines;
@@ -4317,12 +4317,12 @@ function testRuota() {
   const R = engines.ruota;
   const A = ctx.RUOTA_ARCHIVIO;
   const g = config.games.find(function (x) { return x.id === "2027-01-06-normale"; });
-  expect("ruota: slot 6 gennaio 2027 normale 16:00–23:00", !!g && g.engine === "ruota" && g.type === "normale" && g.pace === "impegnativo" && g.opensAt === "2027-01-06T16:00:00+01:00" && g.closesAt === "2027-01-06T23:00:00+01:00" && g.title === "Ruota della Fortuna · Epifania d'Oriente", g && JSON.stringify({ e: g.engine, o: g.opensAt, c: g.closesAt }));
+  expect("ruota: slot 5 gennaio 2027 16:00 – 6 gennaio 2027 23:00 normale", !!g && g.engine === "ruota" && g.type === "normale" && g.pace === "impegnativo" && g.opensAt === "2027-01-05T16:00:00+01:00" && g.closesAt === "2027-01-06T23:00:00+01:00" && g.title === "Ruota della Fortuna · Epifania d'Oriente", g && JSON.stringify({ e: g.engine, o: g.opensAt, c: g.closesAt }));
   expect("ruota: motore ready", R && R.ready === true && typeof R.mount === "function");
   if (!R || !A || !g) return;
   const ms = function (iso) { return Date.parse(iso); };
-  expect("ruota: chiusa prima delle 16:00, aperta nella finestra, chiusa alle 23:00",
-    Core.getGameStatus(g, ms("2027-01-06T15:59:00+01:00")) === "locked" && Core.getGameStatus(g, ms("2027-01-06T16:00:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T22:59:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T23:00:00+01:00")) === "closed");
+  expect("ruota: chiusa prima del 5 gennaio alle 16:00, aperta nella finestra, chiusa il 6 gennaio alle 23:00",
+    Core.getGameStatus(g, ms("2027-01-05T15:59:00+01:00")) === "locked" && Core.getGameStatus(g, ms("2027-01-05T16:00:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T00:00:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T22:59:00+01:00")) === "open" && Core.getGameStatus(g, ms("2027-01-06T23:00:00+01:00")) === "closed");
   const howto = (config.howto && config.howto.ruota || []).join(" ");
   expect("ruota: regolamento in-game con punti totali, spareggio tempo netto e Bancarotta con 3 frasi nuove",
     /più punti totali/.test(howto) && /tempo netto più breve/.test(howto) && /3 titoli nuovi/.test(howto) && /3ª Bancarotta del ciclo invece ti salva/.test(howto) && /K-drama, un C-drama e un J-drama/.test(howto));

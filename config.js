@@ -19,7 +19,7 @@
  *  25–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
  *  31 dic–2 gen NORMALE  16:00 → 23:00              → flotta
- *   6 gen   NORMALE  16:00–23:00              → ruota (Ruota della Fortuna · Epifania d'Oriente)
+ *   5–6 gen NORMALE  16:00 → 23:00              → ruota (Ruota della Fortuna · Epifania d'Oriente)
  *
  * sheetsEndpoint: incolla qui l'URL della Web App di Google Apps Script.
  * Se resta vuoto, i punteggi si salvano in locale e restano in coda
@@ -722,7 +722,7 @@ window.PiattaformaConfig = {
       engine: "ruota",
       title: "Ruota della Fortuna · Epifania d'Oriente",
       subtitle: "3 manche: gira la ruota, chiama le consonanti e indovina titoli di K-drama, C-drama e J-drama. Attenta alla BANCAROTTA!",
-      opensAt: "2027-01-06T16:00:00+01:00",
+      opensAt: "2027-01-05T16:00:00+01:00",
       closesAt: "2027-01-06T23:00:00+01:00",
       /* Come Affonda la Flotta: il punteggio è il totale accumulato (Risultati!J); classifica per punti, poi tempo netto. */
       scoringMode: "tempo_e_risposte",

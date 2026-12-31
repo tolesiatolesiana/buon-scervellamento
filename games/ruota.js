@@ -1,5 +1,5 @@
 /**
- * Motore «Ruota della Fortuna · Epifania d'Oriente» (6 gennaio 2027, NORMALE 16:00–23:00).
+ * Motore «Ruota della Fortuna · Epifania d'Oriente» (dal 5 gennaio 2027 16:00 al 6 gennaio 2027 23:00, NORMALE).
  * 3 manche a partita, 3 frasi diverse per ogni giocatrice (30 set primari, slot per nickname
  * come Bowling/Botole: slotOverrides > slotRoster > impronta tra gli slot liberi).
  * Versione cattiva: vocali a pagamento (200), consonante assente −150, soluzione sbagliata −250,

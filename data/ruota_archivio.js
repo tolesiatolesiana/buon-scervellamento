@@ -1,5 +1,5 @@
 /**
- * Archivio di «Ruota della Fortuna · Epifania d'Oriente» (6 gennaio 2027).
+ * Archivio di «Ruota della Fortuna · Epifania d'Oriente» (5–6 gennaio 2027).
  * Solo titoli di drama: 30 set primari da 3 (1 K-drama, 1 C-drama, 1 J-drama) = 90,
  * + 12 terzetti di riserva per i rilanci dopo la BANCAROTTA (36), stesso equilibrio.
  * Ogni titolo ha un indizio minimo (campo c).
