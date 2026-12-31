@@ -704,7 +704,7 @@ window.PiattaformaConfig = {
       data: Object.assign({}, BOTOLE_REGOLE)
     },
     {
-      id: "2026-12-31-normale",
+      id: "2026-12-31-flotta",
       type: "normale",
       pace: "impegnativo",
       engine: "flotta",

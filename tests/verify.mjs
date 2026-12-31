@@ -131,7 +131,7 @@ async function testLogic() {
     "2026-12-23-bonus": "mer 23 dic · 20:00–21:15",
     "2026-12-25-normale": "ven 25 dic 16:00 → dom 27 dic 23:00",
     "2026-12-29-bonus": "mar 29 dic · 20:00–21:15",
-    "2026-12-31-normale": "gio 31 dic 16:00 → sab 2 gen 23:00"
+    "2026-12-31-flotta": "gio 31 dic 16:00 → sab 2 gen 23:00"
   };
   Object.keys(expectedWindows).forEach(function (id) {
     const g = byId(id);
@@ -159,7 +159,7 @@ async function testLogic() {
   expect("5-6 dic ancora aperto 1ms prima delle 23:00", Core.getGameStatus(normale56, close56 - 1) === "open");
   expect("5-6 dic chiuso alle 23:00 in punto", Core.getGameStatus(normale56, close56) === "closed");
 
-  const normale31 = byId("2026-12-31-normale");
+  const normale31 = byId("2026-12-31-flotta");
   const open31 = ms("2026-12-31T16:00:00+01:00");
   const close31 = ms("2027-01-02T23:00:00+01:00");
   expect("31 dic locked 1ms prima delle 16:00", Core.getGameStatus(normale31, open31 - 1) === "locked");
@@ -172,7 +172,7 @@ async function testLogic() {
   const beforeAll = ms("2026-11-30T12:00:00+01:00");
   const afterMonth = ms("2027-01-01T00:00:00+01:00");
   expect("30 nov: tutte locked (passaggio di mese prima dell'avvio)", games.every(function (g) { return Core.getGameStatus(g, beforeAll) === "locked"; }));
-  expect("1 gen 2027: flotta aperta, ruota bloccata e tutte le altre chiuse", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === (g.id === "2027-01-06-normale" ? "locked" : g.id === "2026-12-31-normale" ? "open" : "closed"); }));
+  expect("1 gen 2027: flotta aperta, ruota bloccata e tutte le altre chiuse", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === (g.id === "2027-01-06-normale" ? "locked" : g.id === "2026-12-31-flotta" ? "open" : "closed"); }));
   expect("3 gen 2027: flotta e tutte le precedenti chiuse", games.every(function (g) { return Core.getGameStatus(g, ms("2027-01-03T00:00:00+01:00")) === (g.id === "2027-01-06-normale" ? "locked" : "closed"); }));
   expect("l'opzione preview sblocca i locked in 'preview' (solo con il codice, lato app)", Core.getGameStatus(bonus3, beforeAll, { preview: true }) === "preview");
   expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
@@ -352,7 +352,7 @@ async function testLogic() {
   const gDadi = byId("2026-12-09-bonus");
   expect("3 dic è l'Impiccato (bonus 20:00–21:15)", gImp.engine === "impiccato" && gImp.type === "bonus" && gImp.opensAt === "2026-12-03T20:00:00+01:00" && gImp.closesAt === "2026-12-03T21:15:00+01:00");
   expect("9 dic sono i Dadi K-pop (bonus 20:00–21:15)", gDadi.engine === "dadi" && gDadi.type === "bonus" && gDadi.scoringMode === "dadi" && gDadi.title === "Dadi K-pop · Chi c'è sul dado?" && gDadi.opensAt === "2026-12-09T20:00:00+01:00" && gDadi.closesAt === "2026-12-09T21:15:00+01:00");
-  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-25-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "botole" && byId("2026-12-31-normale").engine === "flotta");
+  expect("resto della mappatura invariato", byId("2026-12-05-normale").engine === "puzzle" && byId("2026-12-11-normale").engine === "crittogramma" && byId("2026-12-16-bonus").engine === "musica" && byId("2026-12-18-normale").engine === "scacco" && byId("2026-12-25-normale").engine === "memory" && byId("2026-12-29-bonus").engine === "botole" && byId("2026-12-31-flotta").engine === "flotta");
   expect("motore impiccato ready", imp && imp.ready === true);
 
   const sets = gImp.data.sets;
@@ -1096,7 +1096,7 @@ async function testLogic() {
 
 
   /* Affonda la Flotta · Paesaggi d'Oriente (31 dicembre – 2 gennaio) */
-  const flottaGame = byId("2026-12-31-normale");
+  const flottaGame = byId("2026-12-31-flotta");
   expect("motore flotta ready", engines.flotta && engines.flotta.ready === true);
   expect("archivio flotta caricato (9 sfondi, 18 luoghi, 10 barche)",
     ctx.FLOTTA_ARCHIVIO && ctx.FLOTTA_ARCHIVIO.sfondi.length === 9 && ctx.FLOTTA_ARCHIVIO.luoghi.length === 18 && ctx.FLOTTA_ARCHIVIO.barche.length === 10);
@@ -1429,7 +1429,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v37"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v38"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1603,7 +1603,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v37") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v38") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1625,7 +1625,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v37") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v38") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
