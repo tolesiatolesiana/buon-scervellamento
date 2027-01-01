@@ -18,7 +18,7 @@
  *  23 dic   BONUS    20:00–21:15              → bowling (Strike d'Asia: 3 tiri, domande a scelta multipla)
  *  25–27 dic NORMALE  16:00 → 23:00            → memory
  *  29 dic   BONUS    20:00–21:15              → musica
- *  31 dic–2 gen NORMALE  16:00 → 23:00              → flotta
+ *  1–2 gen      NORMALE  10:00 → 23:00              → flotta
  *   5–6 gen NORMALE  16:00 → 23:00              → ruota (Ruota della Fortuna · Epifania d'Oriente)
  *
  * sheetsEndpoint: incolla qui l'URL della Web App di Google Apps Script.
@@ -710,7 +710,7 @@ window.PiattaformaConfig = {
       engine: "flotta",
       title: "Affonda la Flotta · Paesaggi d'Oriente",
       subtitle: "2 paesaggi iconici d'Asia sotto una griglia 12×12: evita le barche antiche orientali e indovina i luoghi!",
-      opensAt: "2026-12-31T16:00:00+01:00",
+      opensAt: "2027-01-01T10:00:00+01:00",
       closesAt: "2027-01-02T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: Object.assign({}, typeof FLOTTA_REGOLE !== "undefined" ? FLOTTA_REGOLE : { gridSize: 12, maxLanci: 18, maxTentativi: 2, totalSfondi: 2 })

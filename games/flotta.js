@@ -1,5 +1,5 @@
 /**
- * Motore «Affonda la Flotta · Paesaggi d'Oriente» (31 dicembre – 2 gennaio).
+ * Motore «Affonda la Flotta · Paesaggi d'Oriente» (1–2 gennaio).
  * Griglia 12x12 (A-L, 1-12) sopra 6 paesaggi iconici d'Asia.
  * Evita le 10 barche antiche orientali (28 caselle): ogni colpo in acqua libera
  * svela un tassello 2x2 della foto; ogni colpo su una barca mostra la barca

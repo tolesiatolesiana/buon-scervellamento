@@ -1,5 +1,5 @@
 /**
- * Archivio di «Affonda la Flotta · Paesaggi d'Oriente» (31 dicembre – 2 gennaio).
+ * Archivio di «Affonda la Flotta · Paesaggi d'Oriente» (1–2 gennaio).
  * 9 paesaggi iconici d'Asia (3 Corea, 3 Giappone, 3 Cina — soluzioni salvate
  * solo come impronta FNV-1a), 18 luoghi selezionabili e 10 barche antiche orientali
  * disegnate in SVG originale.
