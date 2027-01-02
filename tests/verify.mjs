@@ -48,7 +48,9 @@ function loadPlatform() {
     Math: Math,
     setTimeout: setTimeout,
     clearTimeout: clearTimeout,
-    URLSearchParams: URLSearchParams
+    URLSearchParams: URLSearchParams,
+    TextDecoder: TextDecoder,
+    TextEncoder: TextEncoder
   };
   context.window = context;
   context.globalThis = context;
@@ -72,7 +74,9 @@ function loadPlatform() {
     "games/scacco.js",
     "games/flotta.js",
     "data/ruota_archivio.js",
-    "games/ruota.js"
+    "games/ruota.js",
+    "data/gratta_archivio.js",
+    "games/gratta.js"
   ];
   for (const f of files) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
@@ -97,7 +101,7 @@ async function testLogic() {
   const config = ctx.PiattaformaConfig;
   const engines = ctx.GameEngines;
 
-  expect("core e config caricati", !!(Core && config && Array.isArray(config.games) && config.games.length === 11));
+  expect("core e config caricati", !!(Core && config && Array.isArray(config.games) && config.games.length === 12));
   expect("sheetsEndpoint è una stringa (vuota in demo)", typeof config.sheetsEndpoint === "string");
 
   const games = config.games;
@@ -109,10 +113,10 @@ async function testLogic() {
   const musica = games.find(function (g) { return g.engine === "musica"; });
   const ms = function (iso) { return new Date(iso).getTime(); };
 
-  expect("5 bonus e 6 normali", games.filter(function (g) { return g.type === "bonus"; }).length === 5 && games.filter(function (g) { return g.type === "normale"; }).length === 6);
+  expect("6 bonus e 6 normali", games.filter(function (g) { return g.type === "bonus"; }).length === 6 && games.filter(function (g) { return g.type === "normale"; }).length === 6);
   expect("bonus con pace veloce", games.filter(function (g) { return g.type === "bonus"; }).every(function (g) { return g.pace === "veloce"; }));
   expect("normali con pace impegnativo", games.filter(function (g) { return g.type === "normale"; }).every(function (g) { return g.pace === "impegnativo"; }));
-  expect("id univoci", new Set(games.map(function (g) { return g.id; })).size === 11);
+  expect("id univoci", new Set(games.map(function (g) { return g.id; })).size === 12);
   expect("finestre in ordine cronologico", games.every(function (g, i) {
     if (i === 0) return true;
     return ms(g.opensAt) > ms(games[i - 1].opensAt);
@@ -172,9 +176,9 @@ async function testLogic() {
   const beforeAll = ms("2026-11-30T12:00:00+01:00");
   const afterMonth = ms("2027-01-01T00:00:00+01:00");
   expect("30 nov: tutte locked (passaggio di mese prima dell'avvio)", games.every(function (g) { return Core.getGameStatus(g, beforeAll) === "locked"; }));
-  expect("1 gen 2027 00:00: flotta e ruota bloccate e tutte le altre chiuse", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === (g.id === "2027-01-06-normale" || g.id === "2026-12-31-flotta" ? "locked" : "closed"); }));
-  expect("1 gen 2027 10:00: flotta aperta, ruota bloccata e tutte le altre chiuse", games.every(function (g) { return Core.getGameStatus(g, open31) === (g.id === "2027-01-06-normale" ? "locked" : g.id === "2026-12-31-flotta" ? "open" : "closed"); }));
-  expect("3 gen 2027: flotta e tutte le precedenti chiuse", games.every(function (g) { return Core.getGameStatus(g, ms("2027-01-03T00:00:00+01:00")) === (g.id === "2027-01-06-normale" ? "locked" : "closed"); }));
+  expect("1 gen 2027 00:00: flotta e ruota bloccate e tutte le altre chiuse", games.every(function (g) { return Core.getGameStatus(g, afterMonth) === (g.id === "2027-01-06-normale" || g.id === "2027-01-03-gratta" || g.id === "2026-12-31-flotta" ? "locked" : "closed"); }));
+  expect("1 gen 2027 10:00: flotta aperta, ruota bloccata e tutte le altre chiuse", games.every(function (g) { return Core.getGameStatus(g, open31) === (g.id === "2027-01-06-normale" || g.id === "2027-01-03-gratta" ? "locked" : g.id === "2026-12-31-flotta" ? "open" : "closed"); }));
+  expect("3 gen 2027: flotta e tutte le precedenti chiuse", games.every(function (g) { return Core.getGameStatus(g, ms("2027-01-03T00:00:00+01:00")) === (g.id === "2027-01-06-normale" || g.id === "2027-01-03-gratta" ? "locked" : "closed"); }));
   expect("l'opzione preview sblocca i locked in 'preview' (solo con il codice, lato app)", Core.getGameStatus(bonus3, beforeAll, { preview: true }) === "preview");
   expect("preview non riapre una puntata già conclusa", Core.getGameStatus(bonus3, close3, { preview: true }) === "closed");
   expect("preview non riapre dopo la chiusura del 2 gen", Core.getGameStatus(normale31, close31, { preview: true }) === "closed");
@@ -207,11 +211,11 @@ async function testLogic() {
   const day4 = ms("2026-12-04T12:00:00+01:00");
   expect("formatOpenDay senza orario", Core.formatOpenDay(bonus3) === "gio 3 dic" && Core.formatOpenDay(normale56) === "sab 5 dic");
   expect("19:00 del 3 dic: la prossima è il bonus di stasera", Core.nextUpcomingGame(games, eve3) && Core.nextUpcomingGame(games, eve3).id === "2026-12-03-bonus");
-  expect("19:00 del 3 dic: stasera visibile, le altre 9 sotto nebbia", !Core.isFogged(bonus3, eve3, { games: games }) && fogIds(eve3).length === 10 && fogIds(eve3)[0] === "2026-12-05-normale" && fogIds(eve3).indexOf("2026-12-03-bonus") === -1);
-  expect("20:10 del 3 dic: la puntata aperta resta visibile, le future sotto nebbia", Core.getGameStatus(bonus3, mid3) === "open" && !Core.isFogged(bonus3, mid3, { games: games }) && fogIds(mid3).length === 10 && Core.nextUpcomingGame(games, mid3).id === "2026-12-05-normale");
-  expect("4 dic: il 3 è chiuso e visibile, il 5 (prossimo) visibile, i successivi sotto nebbia", Core.getGameStatus(bonus3, day4) === "closed" && !Core.isFogged(bonus3, day4, { games: games }) && !Core.isFogged(normale56, day4, { games: games }) && Core.isFogged(byId("2026-12-09-bonus"), day4, { games: games }) && fogIds(day4).length === 9);
+  expect("19:00 del 3 dic: stasera visibile, le altre 9 sotto nebbia", !Core.isFogged(bonus3, eve3, { games: games }) && fogIds(eve3).length === 11 && fogIds(eve3)[0] === "2026-12-05-normale" && fogIds(eve3).indexOf("2026-12-03-bonus") === -1);
+  expect("20:10 del 3 dic: la puntata aperta resta visibile, le future sotto nebbia", Core.getGameStatus(bonus3, mid3) === "open" && !Core.isFogged(bonus3, mid3, { games: games }) && fogIds(mid3).length === 11 && Core.nextUpcomingGame(games, mid3).id === "2026-12-05-normale");
+  expect("4 dic: il 3 è chiuso e visibile, il 5 (prossimo) visibile, i successivi sotto nebbia", Core.getGameStatus(bonus3, day4) === "closed" && !Core.isFogged(bonus3, day4, { games: games }) && !Core.isFogged(normale56, day4, { games: games }) && Core.isFogged(byId("2026-12-09-bonus"), day4, { games: games }) && fogIds(day4).length === 10);
   expect("in anteprima nessuna nebbia", games.every(function (g) { return Core.isFogged(g, eve3, { preview: true, games: games }) === false; }));
-  expect("30 nov: visibile solo la prima puntata, le altre sotto nebbia", !Core.isFogged(bonus3, beforeAll, { games: games }) && fogIds(beforeAll).length === 10);
+  expect("30 nov: visibile solo la prima puntata, le altre sotto nebbia", !Core.isFogged(bonus3, beforeAll, { games: games }) && fogIds(beforeAll).length === 11);
 
   /* Timer pause / resume / persistenza */
   const t = new Core.TimerEngine();
@@ -1412,7 +1416,7 @@ function testFilesAndSw() {
     "manifest.webmanifest", "sw.js", "README.md",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js", "data/ruota_archivio.js", "games/ruota.js",
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js", "data/ruota_archivio.js", "games/ruota.js", "data/gratta_archivio.js", "games/gratta.js", "assets/gratta/fenice.webp",
     "google-apps-script/Code.gs",
     "assets/mascotte_scervellamento.webp", "assets/mascotte_scervellamento.png",
     "assets/avatar_giullare.webp", "assets/avatar_giullare.png",
@@ -1430,7 +1434,7 @@ function testFilesAndSw() {
   expect("manifest valido", manifest.name && manifest.icons && manifest.icons.length >= 2);
 
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v40"/.test(sw));
+  expect("cache del service worker = scervellamento-v22", /CACHE_NAME = "scervellamento-v41"/.test(sw));
   expect("SW: skipWaiting all'installazione", /skipWaiting\(/.test(sw));
   expect("SW: clients.claim all'attivazione", /clients\.claim\(/.test(sw));
   expect("SW: network-first per i file vivi", /isShellRequest/.test(sw) && /cache:\s*"no-store"/.test(sw));
@@ -1470,7 +1474,7 @@ function testFilesAndSw() {
   const jsFiles = ["core.js", "config.js", "app.js", "sw.js",
     "games/memory.js", "games/impiccato.js",
     "games/cruciverba.js", "games/crittogramma.js",
-    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js", "data/ruota_archivio.js", "games/ruota.js"];
+    "games/puzzle.js", "games/dadi.js", "games/musica.js", "games/bowling.js", "data/bowling_domande.js", "games/scacco.js", "data/scacco_domande.js", "data/flotta_archivio.js", "games/flotta.js", "data/ruota_archivio.js", "games/ruota.js", "data/gratta_archivio.js", "games/gratta.js"];
   jsFiles.forEach(function (f) {
     const code = fs.readFileSync(path.join(ROOT, f), "utf8");
     try {
@@ -1604,7 +1608,7 @@ async function testSwUpgrade(browser, url) {
   var lastKeys = [];
   while (Date.now() < deadline) {
     lastKeys = await page.evaluate(function () { return caches.keys(); });
-    if (lastKeys.indexOf("scervellamento-v40") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
+    if (lastKeys.indexOf("scervellamento-v41") !== -1 && lastKeys.indexOf("scervellamento-v3") === -1) {
       upgraded = true;
       break;
     }
@@ -1626,7 +1630,7 @@ async function testSwUpgrade(browser, url) {
   });
   const cachesNow = await page.evaluate(function () { return caches.keys(); });
   expect("dopo l'update: config nuova (Impiccato del 3 dic, 5 set)", newCfg.engine === "impiccato" && newCfg.sets === 5, JSON.stringify(newCfg));
-  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v40") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
+  expect("cache v24 presente, v3 rimossa", cachesNow.indexOf("scervellamento-v41") !== -1 && cachesNow.indexOf("scervellamento-v3") === -1, cachesNow.join(", "));
 
   /* Apre l'Impiccato: niente schermata nera, giullare visibile. */
   const opened = await page.evaluate(function () {
@@ -2476,7 +2480,7 @@ async function testChrome() {
           };
         });
         expect(name + ": home senza anteprima — visibile solo stasera (3 dic), 9 sotto nebbia, nessun pulsante di apertura",
-          home.n === 11 && home.locked === 11 && home.fogged === 10 && home.visibleN === 1 && home.visibleId === "2026-12-03-bonus" && /Impiccato/.test(home.visibleText) && home.openBtns === 0 && home.disabled === 1 && home.unlock && !home.preview && home.fogHasDate && !home.fogLeak && !home.fogAriaLeak,
+          home.n === 12 && home.locked === 12 && home.fogged === 11 && home.visibleN === 1 && home.visibleId === "2026-12-03-bonus" && /Impiccato/.test(home.visibleText) && home.openBtns === 0 && home.disabled === 1 && home.unlock && !home.preview && home.fogHasDate && !home.fogLeak && !home.fogAriaLeak,
           JSON.stringify(home).slice(0, 800));
         if (shots.home || shots.nebbia) {
           const shotPath = shots.nebbia || shots.home;
@@ -2504,7 +2508,7 @@ async function testChrome() {
             openBtns: cards.filter(function (c) { return c.querySelector("[data-open]"); }).length
           };
         });
-        expect(name + ": ?preview=1 non sblocca i giochi futuri (nebbia sulle 9 successive)", info.locked === 11 && info.fogged === 10 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
+        expect(name + ": ?preview=1 non sblocca i giochi futuri (nebbia sulle 9 successive)", info.locked === 12 && info.fogged === 11 && info.openBtns === 0 && !info.preview, JSON.stringify(info));
         await t.ctx.close();
       }
 
@@ -2572,7 +2576,7 @@ async function testChrome() {
           };
         });
         expect(name + ": anteprima scervella26 — nessuna nebbia, tutti i titoli visibili e apribili",
-          prev.fogged === 0 && prev.openBtns === 11 && prev.titles && prev.preview, JSON.stringify(prev));
+          prev.fogged === 0 && prev.openBtns === 12 && prev.titles && prev.preview, JSON.stringify(prev));
         await t.ctx.close();
       }
 
@@ -2596,7 +2600,7 @@ async function testChrome() {
           };
         });
         expect(name + ": alle 20:10 del 3 dic l'Impiccato è aperto e visibile, 9 puntate sotto nebbia",
-          !openNow.tonightFog && openNow.tonightTitle && openNow.tonightOpen && openNow.fogged === 10 && !openNow.leak,
+          !openNow.tonightFog && openNow.tonightTitle && openNow.tonightOpen && openNow.fogged === 11 && !openNow.leak,
           JSON.stringify(openNow));
         await t.ctx.close();
       }
@@ -4284,6 +4288,155 @@ async function testScaccoBrowser() {
   }
 }
 
+
+function testGratta() {
+  console.log("\n== Gratta e Vinci · La Fenice DFG (3 gennaio 2027) ==");
+  const ctx = loadPlatform();
+  const Core = ctx.PiattaformaCore;
+  const engines = ctx.GameEngines;
+  const config = ctx.PiattaformaConfig;
+  const G = engines.gratta;
+  const games = config.games;
+  const g = games.find(function (x) { return x.id === "2027-01-03-gratta"; });
+  const ms = function (iso) { return new Date(iso).getTime(); };
+  expect("gratta: slot 2027-01-03-gratta bonus/veloce, titolo e sottotitolo, 3 gen 16:00–19:45",
+    !!g && g.engine === "gratta" && g.type === "bonus" && g.pace === "veloce" &&
+    g.title === "Gratta e Vinci · La Fenice DFG" && g.subtitle === "Gratta le caselle glitterate D, F, G e sblocca la Fenice bonus!" &&
+    g.opensAt === "2027-01-03T16:00:00+01:00" && g.closesAt === "2027-01-03T19:45:00+01:00" && g.scoringMode === "tempo_e_risposte",
+    g ? JSON.stringify({ e: g.engine, t: g.type, o: g.opensAt, c: g.closesAt, s: g.scoringMode }) : "mancante");
+  const idx = games.indexOf(g);
+  expect("gratta: in ordine cronologico tra Affonda la Flotta e la Ruota della Fortuna",
+    idx > 0 && games[idx - 1].id === "2026-12-31-flotta" && games[idx + 1] && games[idx + 1].id === "2027-01-06-normale");
+  if (g) {
+    const open = ms(g.opensAt), close = ms(g.closesAt);
+    expect("gratta: bloccata 1 ms prima delle 16:00, aperta dalle 16:00 alle 19:44:59, chiusa alle 19:45",
+      Core.getGameStatus(g, open - 1) === "locked" && Core.getGameStatus(g, open) === "open" && Core.getGameStatus(g, close - 1) === "open" && Core.getGameStatus(g, close) === "closed");
+    expect("gratta: finestra mostrata", /3 gen/.test(Core.formatWindow(g)) && /19:45/.test(Core.formatWindow(g)), Core.formatWindow(g));
+  }
+  expect("gratta: motore ready", !!G && G.ready === true && typeof G.mount === "function");
+  const howto = ((config.howto && config.howto.gratta) || []).join(" ");
+  expect("gratta: regolamento in-game con punti, penalità, Fenice e spareggio", /−5/.test(howto) && /\+50/.test(howto) && /−10/.test(howto) && /155/.test(howto) && /tempo netto/.test(howto));
+
+  const A = ctx.GRATTA_ARCHIVIO;
+  const D = g ? g.data : {};
+  expect("gratta: archivio con 6 domande + 1 Fenice", !!A && Array.isArray(A.domande) && A.domande.length === 6 && !!A.fenice);
+  if (!G || !A) return;
+  const key = (ctx.GRATTA_REGOLE && ctx.GRATTA_REGOLE.chiave) || "feniceDFG3gen27";
+  const dec = function (h) { return G.decode(h, key); };
+  const expected = {
+    g1: ["Qual è il progetto più recente a cui ha partecipato il marito di Tolesia?", "A TALE OF TWO CITIES", ["DOCTOR LAWYER", "THE JUDGE FROM HELL", "THE MAN IN HANBOK"]],
+    g2: ["Quale drama Yùgure guarderebbe all'infinito senza mai stancarsi?", "LOVE IN THE CLOUDS", ["LOVE AND CLOUD", "LOVE AND REDEMPTION", "LOVE AND DESTINY"]],
+    g3: ["Qual è il motto di Tolesia?", "BUON SCERVELLAMENTO", ["BUTTATI CHE È MORBIDO", "FIGHTINGH", "AFFRETTATEVI"]],
+    g4: ["Qual è il colore di Yùgure che non le piace proprio?", "ROSA", ["GIALLO", "ARANCIONE", "VERDE"]],
+    g5: ["Quanti anni fa Makino nel 2027?", "40", ["30", "35", "45"]],
+    g6: ["Qual è il primato di Makino in DarkAsia?", "AVER FATTO BANNARE LE SIS", ["NUMEROSI MATRIMONI", "AVER CAMBIATO TEAM", "PERDERE NEI GIOCHI DI TOLESIA"]],
+    fenice: ["Quante sono le componenti del team DFG?", "12", ["10 + 1", "11 + 1", "13"]]
+  };
+  const all = A.domande.concat([A.fenice]);
+  const contentOk = all.every(function (it) {
+    const e = expected[it.id];
+    if (!e) return false;
+    const opts = it.o.map(dec).sort().join("|");
+    const want = [e[1]].concat(e[2]).sort().join("|");
+    return dec(it.q) === e[0] && opts === want && G.isCorrect(it.id, e[1]) && e[2].every(function (w) { return !G.isCorrect(it.id, w); });
+  });
+  expect("gratta: le 7 domande e le risposte esatte corrispondono a quelle di Francesca (trabocchetto «11 + 1» incluso)", contentOk && all.length === 7,
+    all.map(function (it) { return it.id + ": " + dec(it.q) + " → " + it.o.map(dec).join(" / "); }).join(" ; "));
+  const src = fs.readFileSync(path.join(ROOT, "data/gratta_archivio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "games/gratta.js"), "utf8");
+  const plain = [];
+  Object.keys(expected).forEach(function (k) { plain.push(expected[k][0], expected[k][1]); expected[k][2].forEach(function (w) { plain.push(w); }); });
+  const leaked = plain.filter(function (t) { return t.length > 3 && src.indexOf(t) !== -1; });
+  expect("gratta: nessuna domanda o risposta in chiaro nei file pubblici", leaked.length === 0, leaked.join(", "));
+
+  const cells = ["D1", "D2", "F1", "F2", "G1", "G2"];
+  const a1 = G.assignment("Tolesia Tolesiana", D);
+  const a2 = G.assignment("  tolesia   tolesiana ", D);
+  expect("gratta: stesso nickname (maiuscole/spazi) = stessa distribuzione sulle caselle", JSON.stringify(a1) === JSON.stringify(a2));
+  expect("gratta: ogni giocatrice ha tutte e 6 le domande, una per casella", cells.every(function (c) { return !!a1[c]; }) && new Set(cells.map(function (c) { return a1[c]; })).size === 6 && a1.FENICE === "fenice");
+  const perms = new Set();
+  for (let i = 0; i < 40; i++) perms.add(cells.map(function (c) { return G.assignment("Giocatrice " + i, D)[c]; }).join(","));
+  expect("gratta: distribuzione diversa tra nickname diversi", perms.size >= 5, perms.size + " distribuzioni");
+
+  const nicks = ["Tolesia", "Makino", "Yugure", "Elisa Massi", "Daniela Mantegazza", "Nilli"];
+  let shuffledSome = false, stable = true, fourEach = true;
+  nicks.forEach(function (n) {
+    all.forEach(function (it) {
+      const q1 = G.questionFor(n, it.id, D);
+      const q2 = G.questionFor(n, it.id, D);
+      if (q1.options.length !== 4 || new Set(q1.options).size !== 4) fourEach = false;
+      if (JSON.stringify(q1.options) !== JSON.stringify(q2.options)) stable = false;
+      const original = it.o.map(dec);
+      if (JSON.stringify(q1.options) !== JSON.stringify(original)) shuffledSome = true;
+    });
+  });
+  const orders = new Set(nicks.map(function (n) { return G.questionFor(n, "g1", D).options.join("|"); }));
+  expect("gratta: 4 opzioni per domanda, ordine stabile per nickname e mescolato", fourEach && stable && shuffledSome && orders.size >= 2, orders.size + " ordini diversi per g1");
+
+  const pts = G.CELLS.map(function (c) { return c.id + ":" + c.points + "/" + c.penalty; }).join(" ");
+  expect("gratta: punti D +10/+15, F +15/+20, G +20/+25 (errore −5), Fenice +50 (errore −10)",
+    pts === "D1:10/5 D2:15/5 F1:15/5 F2:20/5 G1:20/5 G2:25/5" && G.BONUS.points === 50 && G.BONUS.penalty === 10, pts);
+
+  const nick = "Tolesia Tolesiana";
+  function correctIndex(st, cellId) {
+    const q = G.questionFor(nick, st.assign[cellId], D);
+    return q.options.findIndex(function (o) { return G.isCorrect(st.assign[cellId], o); });
+  }
+  function wrongIndex(st, cellId) {
+    const q = G.questionFor(nick, st.assign[cellId], D);
+    return q.options.findIndex(function (o) { return !G.isCorrect(st.assign[cellId], o); });
+  }
+  let st = G.createState(D, { playerName: nick });
+  expect("gratta: Fenice bloccata all'inizio e non grattabile", G.phoenixUnlocked(st, D) === false && G.canScratch(st, "FENICE", D) === false && G.revealCell(st, "FENICE", D) === st);
+  expect("gratta: non si risponde a una casella non ancora grattata", G.answer(st, "D1", 0, D, nick).event === "invalid");
+  st = G.revealCell(st, "D1", D);
+  expect("gratta: casella grattata → domanda aperta", st.active === "D1" && st.cells.D1.revealed === true);
+  expect("gratta: con una domanda aperta le altre caselle non si grattano", G.canScratch(st, "D2", D) === false);
+  let r = G.answer(st, "D1", correctIndex(st, "D1"), D, nick);
+  expect("gratta: D1 esatta = +10", r.event === "correct" && r.delta === 10 && G.currentScore(r.state, D) === 10 && r.state.active === null);
+  st = r.state;
+  st = G.revealCell(st, "D2", D);
+  r = G.answer(st, "D2", wrongIndex(st, "D2"), D, nick);
+  expect("gratta: D2 errata = −5", r.event === "wrong" && r.delta === -5 && G.currentScore(r.state, D) === 5);
+  st = r.state;
+  expect("gratta: una casella già risposta non si rigioca", G.canScratch(st, "D1", D) === false && G.answer(st, "D1", 0, D, nick).event === "invalid");
+  const saved = JSON.parse(JSON.stringify(st));
+  expect("gratta: stato salvabile e ripristinabile (JSON)", saved.kind === "gratta" && G.currentScore(saved, D) === 5 && saved.cells.D2.answered === true);
+
+  /* tutte sbagliate: pavimento a 0 */
+  let bad = G.createState(D, { playerName: nick });
+  cells.forEach(function (c) { bad = G.revealCell(bad, c, D); bad = G.answer(bad, c, wrongIndex(bad, c), D, nick).state; });
+  expect("gratta: 6 errori sulle lettere = −30 → pavimento a 0, Fenice sbloccata", G.rawScore(bad, D) === -30 && G.currentScore(bad, D) === 0 && G.phoenixUnlocked(bad, D) === true && G.canScratch(bad, "FENICE", D) === true);
+  bad = G.revealCell(bad, "FENICE", D);
+  bad = G.answer(bad, "FENICE", wrongIndex(bad, "FENICE"), D, nick).state;
+  const badScore = G.scoreFromState(bad, g, 90000);
+  expect("gratta: tutto sbagliato → 0 punti, 0 esatte, 7 errori, totaleDomande 7", bad.complete === true && badScore.punteggio === 0 && badScore.risposteEsatte === 0 && badScore.errori === 7 && badScore.totaleDomande === 7);
+
+  /* tutte esatte: 155 */
+  let good = G.createState(D, { playerName: nick });
+  cells.forEach(function (c) { good = G.revealCell(good, c, D); good = G.answer(good, c, correctIndex(good, c), D, nick).state; });
+  expect("gratta: 6 esatte sulle lettere = 105 e Fenice sbloccata", G.currentScore(good, D) === 105 && G.phoenixUnlocked(good, D) === true && good.complete === false);
+  good = G.revealCell(good, "FENICE", D);
+  const fen = G.answer(good, "FENICE", correctIndex(good, "FENICE"), D, nick);
+  good = fen.state;
+  const goodScore = G.scoreFromState(good, g, 123000);
+  expect("gratta: tutto esatto → Fenice +50, 155 punti, 7 esatte, 0 errori, tempo netto riportato",
+    fen.delta === 50 && good.complete === true && goodScore.punteggio === 155 && goodScore.risposteEsatte === 7 && goodScore.totaleDomande === 7 && goodScore.errori === 0 && goodScore.elapsedMs === 123000 && goodScore.scoringMode === "tempo_e_risposte",
+    JSON.stringify({ p: goodScore.punteggio, e: goodScore.risposteEsatte, t: goodScore.totaleDomande }));
+  let mix = G.createState(D, { playerName: nick });
+  cells.forEach(function (c, i) { mix = G.revealCell(mix, c, D); mix = G.answer(mix, c, i === 5 ? wrongIndex(mix, c) : correctIndex(mix, c), D, nick).state; });
+  mix = G.revealCell(mix, "FENICE", D);
+  mix = G.answer(mix, "FENICE", wrongIndex(mix, "FENICE"), D, nick).state;
+  expect("gratta: G2 errata (−5) e Fenice errata (−10) → 105 − 25 − 5 − 10 = 65", G.currentScore(mix, D) === 65, String(G.currentScore(mix, D)));
+  expect("gratta: soglia di svelamento tra 50% e 55%", G.REVEAL_THRESHOLD >= 0.5 && G.REVEAL_THRESHOLD <= 0.55);
+  const fenicePath = path.join(ROOT, "assets/gratta/fenice.webp");
+  expect("gratta: fenice.webp presente", fs.existsSync(fenicePath) && fs.statSync(fenicePath).size > 10000);
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  expect("gratta: index.html carica archivio e motore", html.indexOf("data/gratta_archivio.js") !== -1 && html.indexOf("games/gratta.js") !== -1);
+  const css = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
+  expect("gratta: canvas con touch-action none", /\.gratta-canvas \{[^}]*touch-action: none/.test(css));
+}
+
+
 async function main() {
   console.log("Verifica piattaforma  (" + ROOT + ")");
   await testLogic();
@@ -4292,6 +4445,7 @@ async function main() {
   testBowling();
   testScacco();
   testRuota();
+  testGratta();
   if (!process.env.SOLO_LOGICA) { await testChrome(); await testBowlingBrowser(); await testScaccoBrowser(); }
   const passed = results.filter(function (r) { return r.pass; }).length;
   const failed = results.filter(function (r) { return !r.pass; }).length;

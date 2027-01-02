@@ -557,6 +557,12 @@ window.PiattaformaConfig = {
       "8 canzoni a testa, diverse per ogni giocatrice. Alza il volume: la musica parte quando tocchi «Ascolta» (sono le anteprime ufficiali di iTunes). Se un'anteprima non si carica arriva una canzone di riserva, senza penalità.",
       "In classifica vince chi fa più punti (massimo 80); a parità, il tempo netto più breve (la pausa non conta)."
     ],
+    gratta: [
+      "Un biglietto Gratta e Vinci «La Fenice DFG»: 6 caselle glitterate, 2 sotto la lettera D, 2 sotto la F e 2 sotto la G, più la Fenice bonus al centro.",
+      "Gratta la patina con il dito (sul telefono) o con il mouse (sul computer): quando hai tolto circa metà glitter la casella si scopre e si apre la sua domanda con 4 risposte. Se grattare è difficile, usa il piccolo pulsante «Svela subito».",
+      "Punti: D +10 e +15, F +15 e +20, G +20 e +25; ogni errore costa −5. Quando hai completato tutte e 6 le caselle la Fenice si sblocca: grattala per la domanda bonus, che vale +50 (errore −10).",
+      "Massimo 155 punti; il punteggio non scende mai sotto 0. In classifica vince chi fa più punti; a parità vince il tempo netto più breve (la pausa non conta)."
+    ],
     ruota: [
       "3 manche: in ognuna c'è la categoria (K-DRAMA, C-DRAMA o J-DRAMA), un indizio minimo e il tabellone con le lettere coperte. Ogni giocatrice riceve 3 titoli tutti suoi, diversi da quelli delle altre: un K-drama, un C-drama e un J-drama.",
       "La ruota ha 20 spicchi. Se esce uno spicchio punti, scegli una CONSONANTE. Se c'è, guadagni il valore dello spicchio per ogni volta che compare (es. 300 con 2 lettere = 600); se non c'è, −150 punti. Ci sono anche 2 spicchi da 5 punti, beffardi ma innocui. Le VOCALI si comprano: 200 punti l'una.",
@@ -714,6 +720,19 @@ window.PiattaformaConfig = {
       closesAt: "2027-01-02T23:00:00+01:00",
       scoringMode: "tempo_e_risposte",
       data: Object.assign({}, typeof FLOTTA_REGOLE !== "undefined" ? FLOTTA_REGOLE : { gridSize: 12, maxLanci: 18, maxTentativi: 2, totalSfondi: 2 })
+    },
+    {
+      id: "2027-01-03-gratta",
+      type: "bonus",
+      pace: "veloce",
+      engine: "gratta",
+      title: "Gratta e Vinci · La Fenice DFG",
+      subtitle: "Gratta le caselle glitterate D, F, G e sblocca la Fenice bonus!",
+      opensAt: "2027-01-03T16:00:00+01:00",
+      closesAt: "2027-01-03T19:45:00+01:00",
+      /* Come Affonda la Flotta e la Ruota: il punteggio è il totale accumulato (Risultati!J); classifica per punti, poi tempo netto. */
+      scoringMode: "tempo_e_risposte",
+      data: Object.assign({}, typeof GRATTA_REGOLE !== "undefined" ? GRATTA_REGOLE : { version: 1 })
     },
     {
       id: "2027-01-06-normale",
